@@ -1,0 +1,105 @@
+A Top-5\%, 8-bit, EF 20 0.678 {'spike': '0.54', 'stuck': '1.00', 'drift': '0.86', 'burst': '0.69'} rare 0.78 common 0.78 12.2235345 15.051342727916955 res 4.222323097806457
+A \textbf{Top-10\%, 8-bit, EF} 20 0.680 {'spike': '0.54', 'stuck': '1.00', 'drift': '0.87', 'burst': '0.69'} rare 0.79 common 0.78 15.3142672 15.375851135793962 res 2.0760082521803858
+A Top-20\%, 8-bit, EF 20 0.673 {'spike': '0.55', 'stuck': '1.00', 'drift': '0.87', 'burst': '0.71'} rare 0.79 common 0.79 21.4785956 16.027382975346427 res 0.9017896400686473
+A Dense, 8-bit 20 0.680 {'spike': '0.51', 'stuck': '1.00', 'drift': '0.85', 'burst': '0.69'} rare 0.77 common 0.76 36.67404479999999 17.606982431963598 res 0.013835088251237016
+A Top-10\%, 4-bit, EF 20 0.680 {'spike': '0.54', 'stuck': '1.00', 'drift': '0.87', 'burst': '0.70'} rare 0.78 common 0.78 13.8561266 15.225077328374605 res 2.0689167728256868
+A Top-10\%, 16-bit, EF 20 0.676 {'spike': '0.55', 'stuck': '1.00', 'drift': '0.87', 'burst': '0.70'} rare 0.79 common 0.78 18.2307956 15.676836445376622 res 2.0678400309384264
+A Top-10\%, 8-bit, no EF 20 0.635 {'spike': '0.55', 'stuck': '1.00', 'drift': '0.85', 'burst': '0.69'} rare 0.79 common 0.77 15.249902699999998 15.400426249040052 res nan
+  paired vs base Top-5\%, 8-bit, EF (-0.0022459700516930525, 0.7841262817382812, 20)
+  paired vs base Top-20\%, 8-bit, EF (-0.0073231353775879224, 0.8408222198486328, 20)
+  paired vs base Dense, 8-bit (-0.00014854334267555281, 0.8694877624511719, 20)
+  paired vs base Top-10\%, 4-bit, EF (-0.000741885581219831, 0.8694877624511719, 20)
+  paired vs base Top-10\%, 16-bit, EF (-0.004433242936598497, 0.5705966949462891, 20)
+  paired vs base Top-10\%, 8-bit, no EF (-0.044816299895748125, 0.006389617919921875, 20)
+B clean (0.00038031422703314053, 0.8694877624511719, 20) sf (-0.005911198316420835, 0.8983173370361328, 20)
+C 0.1 False 20 17.77 F1 0.655
+C 0.1 True 20 1.05 F1 0.686
+C 0.5 False 20 17.08 F1 0.671
+C 0.5 True 20 0.46 F1 0.680
+C 10.0 False 20 18.13 F1 0.664
+C 10.0 True 20 0.51 F1 0.663
+C sf False 20 18.61 68.1
+C sf True 20 3.47 53.9
+C ct False 20 2.79 11.3 F1 0.500
+C ct True 20 1.19 41.8 F1 0.588
+D \textbf{EASFL-M (full)} 20 20 0.680 0.637 0.825 15.4
+D w/o participant selection 20 20 0.682 0.659 0.831 19.2
+D w/o compression 20 20 0.671 0.609 0.798 39.3
+D w/o energy-aware CH (LEACH) 20 20 0.685 0.681 0.825 15.8
+D w/o robust filter and quarantine 20 20 0.674 0.206 0.828 15.4
+D dense instead of mask-aware filter 20 20 0.671 0.610 0.818 15.4
+e_train = 0.30
+e_up = 0.05
+e_dn = 0.34
+e_ctrl = 0.11
+e_part = 0.80
+e_part_fp = 1.78
+e_ch = 2.32
+e_ch_fp = 12.8
+dvar = 3
+d95 = 32.8
+frac_minor = 80
+w_fnd_lo = 545
+w_fnd_hi = 560
+w_fnd_eq = 521
+w_fnd_d = 150
+w_hnd_lo = 644
+w_hnd_hi = 678
+rare_k10 = 0.79
+rare_dense = 0.77
+fam_loss = 0.00
+f1_k10 = 0.680
+f1_noef = 0.635
+res_ratio = 2.08
+res_ratio_noef = 0
+res_last = 2.29
+f1_dense = 0.680
+e_dense = 17.6
+e_k10 = 15.4
+fam_clause = , and on every fault family recall is at least as high as with dense updates
+p_dense = 0.87
+p_noef = 0.0064
+ef_sentence = Error feedback is what keeps training stable: without it F1 falls from 0.680 to 0.635 ($p=0.006$).
+ef_sentence_resp = error feedback matters: without it global F1 falls from 0.680 to 0.635 (p = 0.006).
+ef_sentence_short = without error feedback it falls from 0.680 to 0.635 ($p=0.006$).
+dense_sentence = Dense updates give global F1 0.680 ($p=0.87$ against top-10\%) at 17.6 instead of 15.4\,J over 200 rounds.
+max_kb = 0.007
+p_min_kb = 0.57
+save = 2.1
+dq_clean = $+$0.000
+dq_sf = $-$0.006
+fq_d_01 = 17.77
+fq_m_01 = 1.05
+fq_d_05 = 17.08
+fq_m_05 = 0.46
+fq_d_10 = 18.13
+fq_m_10 = 0.51
+fq_d_sf = 18.61
+tq_d_sf = 68.1
+fq_m_sf = 3.47
+tq_m_sf = 53.9
+fq_ct = 2.79
+tq_ct = 11.3
+fq_ct_st = 1.19
+tq_ct_st = 41.8
+abl_e_full = 15.4
+abl_e_nocomp = 39.3
+abl_e_nopsel = 19.2
+abl_sf_full = 0.64
+abl_sf_norob = 0.21
+abl_sf_dense = 0.61
+abl_net_full = 0.83
+abl_net_nopers = 0.68
+abl_c_full = 0.680
+abl_c_nocomp = 0.671
+abl_sf_nocomp = 0.61
+abl_net_nocomp = 0.80
+abl_pclean = 0.37
+abl_nc_net = $-$0.027
+abl_nc_net_p = $p<0.001$
+abl_ea_sf = $+$0.034
+abl_ea_sf_p = $p=0.012$
+abl_de_c = $-$0.007
+abl_de_c_p = $p<0.001$
+abl_de_s = $-$0.017
+abl_de_s_p = $p=0.015$

@@ -1,0 +1,205 @@
+
+\section*{S-F. Second Revision: Proofs and Additional Results}
+\subsection*{Proof of Proposition 1 (participant selection)}
+Let $i\notin\mathcal{P}_C$ and $j\in\mathcal{P}_C$ with $E_i>E_j$. Swapping them replaces the pair of post-round residuals $(E_i,E_j-\delta)$, whose minimum is $E_j-\delta$, by $(E_i-\delta,E_j)$, whose minimum is at least $E_j-\delta$, because $E_i-\delta>E_j-\delta$ and $E_j>E_j-\delta$. All other residuals are unchanged, so the minimum over the cluster does not decrease (the standard exchange argument for greedy algorithms; Kleinberg and Tardos, \\emph{Algorithm Design}, 2006, Ch.~4). Any participant set of size $\lceil\rho|C|\rceil$ can be turned into the set of the $\lceil\rho|C|\rceil$ largest residual energies by a finite sequence of such swaps, so that set attains the maximum. $\blacksquare$
+
+\subsection*{Proof of Proposition 2 (dense rules on sparse updates)}
+(a) If $c_j<n/2$, more than half of the $n$ values of coordinate $j$ are exactly zero, so the median is zero. (b) If the $c_j$ non-zero values share a sign, they occupy the top (or bottom) $c_j$ ranks of the sorted $n$ values; the trimmed mean removes the $\lfloor\beta n\rfloor\ge c_j$ largest and smallest values, so all of them are removed and only zeros are averaged. (c) Holds by the definition of $\tilde u_j$. $\blacksquare$
+
+\subsection*{Proof of Proposition 3 (per-coordinate robustness)}
+Let $t=\lfloor0.2c'_j\rfloor$ and let $x_{(1)}\le\dots\le x_{(c'_j)}$ be the values of coordinate $j$ in the unflagged updates that kept it. Among $x_{(1)},\dots,x_{(t+1)}$ at most $t$ are Byzantine, so at least one is honest and $x_{(t+1)}\ge\min_hu_{h,j}$. Symmetrically, among the $t+1$ largest values at least one is honest, so $x_{(c'_j-t)}\le\max_hu_{h,j}$. The trimmed mean averages $x_{(t+1)},\dots,x_{(c'_j-t)}$, all of which lie in $[\min_hu_{h,j},\max_hu_{h,j}]$, and the rescaling by $c'_j/|U'|$ in the mask-aware trimmed mean (Section IV-D of the main text) gives the stated interval. $\blacksquare$
+
+\subsection*{Sensitivity to the CH-score weights}
+Table~S9 repeats the lifetime runs of Table~IV with other weights for residual energy, distance to the BS and neighbour count in the CH score (EASFL energy accounting, 20 seeds, \texttt{run\_r1w.py}). The energy term must dominate; within that range FND, HND and $E_{200}$ change little.
+
+\begin{table}[h]\caption{Lifetime (Rounds) and $E_{200}$ (J) for Different CH-Score Weights (Mean of 20 Seeds; \texttt{run\_r1w.py})}\centering\small
+\begin{tabular}{@{}lcccc@{}}\toprule
+Weights (energy, distance, degree) & FND & HND & LND & $E_{200}$\\\midrule
+(1.00, 0.00, 0.00) & 560 & 644 & 737 & 16.1\\
+(0.70, 0.20, 0.10) & 559 & 657 & 740 & 15.6\\
+(0.50, 0.30, 0.20) & 558 & 660 & 742 & 15.4\\
+(0.40, 0.40, 0.20) & 545 & 666 & 749 & 15.2\\
+(0.34, 0.33, 0.33) & 521 & 666 & 754 & 15.3\\
+(0.30, 0.50, 0.20) & 487 & 678 & 764 & 15.1\\
+(0.00, 1.00, 0.00) & 150 & 741 & 863 & 14.7\\
+\bottomrule\end{tabular}\end{table}
+
+\subsection*{Compression settings and rare anomalies}
+Table~S10 varies the top-$k$ ratio, the bit width and error feedback with EASFL-M on the synthetic workload (20 paired seeds, \texttt{run\_r1.py A}). Recall is that of the global model at threshold 0.5; per-family recalls are listed in Table~S12. Table~S11 lists the quarantine counts discussed in Section VI-L of the main text (\texttt{run\_r1.py C}).
+
+\begin{table}[h]
+\caption{{Compression Settings: Global F1, Recall on Locally Rare Fault Families, Traffic and Energy (Synthetic, EASFL-M, Mean Over 20 Seeds)}}\label{tab:compress}
+\centering\scriptsize\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Update & Bits/upload & F1 (G) & Rare rec. & Min fam.\ rec. & Mbit & $E_{200}$ (J)\\
+\midrule
+Top-5\%{,} 8-bit{,} EF & 389 & 0.678 & 0.78 & 0.54 & 12.2 & 15.1\\
+\textbf{Top-10\%{,} 8-bit{,} EF} & 746 & 0.680 & 0.79 & 0.54 & 15.3 & 15.4\\
+Top-20\%{,} 8-bit{,} EF & 1{,}460 & 0.673 & 0.79 & 0.55 & 21.5 & 16.0\\
+Dense{,} 8-bit & 3{,}368 & 0.680 & 0.77 & 0.51 & 36.7 & 17.6\\
+Top-10\%{,} 4-bit{,} EF & 578 & 0.680 & 0.78 & 0.54 & 13.9 & 15.2\\
+Top-10\%{,} 16-bit{,} EF & 1{,}082 & 0.676 & 0.79 & 0.55 & 18.2 & 15.7\\
+Top-10\%{,} 8-bit{,} no EF & 746 & 0.635 & 0.79 & 0.55 & 15.2 & 15.4\\
+\bottomrule
+\end{tabular}
+
+\vspace{1mm}\parbox{\columnwidth}{\scriptsize Rare rec.: recall of the global model on anomalies whose fault family makes up less than 10\% of that node's own fault mix; Min fam.\ rec.: lowest recall over the four fault families. EF: error feedback.}
+\end{table}
+
+\begin{table}[h]
+\caption{{Node-Rounds in Quarantine (\%) Over 200 Rounds, Synthetic Workload (Mean Over 20 Seeds)}}\label{tab:falseq}
+\centering\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Setting & \multicolumn{2}{c}{Honest nodes} & \multicolumn{2}{c}{Attackers}\\
+ & Dense filter & EASFL-M & Dense filter & EASFL-M\\
+\midrule
+Clean, $\alpha=0.1$ (strongly non-IID) & 17.77 & 1.05 & -- & --\\
+Clean, $\alpha=0.5$ (default) & 17.08 & 0.46 & -- & --\\
+Clean, $\alpha=10$ (near IID) & 18.13 & 0.51 & -- & --\\
+20\% scaled sign flip & 18.61 & 3.47 & 68.1 & 53.9\\
+20\% colluders, no support test & -- & 2.79 & -- & 11.3\\
+20\% colluders, support test & -- & 1.19 & -- & 41.8\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\begin{table}[h]\caption{Recall of the Global Model per Fault Family for Each Compression Setting (Synthetic, EASFL-M, 20 Seeds)}\centering\small
+\begin{tabular}{@{}lcccccc@{}}\toprule
+Update & Spike & Stuck-at & Drift & Noise burst & Locally rare & Locally common\\\midrule
+Top-5\%, 8-bit, EF & 0.54 & 1.00 & 0.86 & 0.69 & 0.78 & 0.78\\
+\textbf{Top-10\%, 8-bit, EF} & 0.54 & 1.00 & 0.87 & 0.69 & 0.79 & 0.78\\
+Top-20\%, 8-bit, EF & 0.55 & 1.00 & 0.87 & 0.71 & 0.79 & 0.79\\
+Dense, 8-bit & 0.51 & 1.00 & 0.85 & 0.69 & 0.77 & 0.76\\
+Top-10\%, 4-bit, EF & 0.54 & 1.00 & 0.87 & 0.70 & 0.78 & 0.78\\
+Top-10\%, 16-bit, EF & 0.55 & 1.00 & 0.87 & 0.70 & 0.79 & 0.78\\
+Top-10\%, 8-bit, no EF & 0.55 & 1.00 & 0.85 & 0.69 & 0.79 & 0.77\\
+\bottomrule\end{tabular}\end{table}
+
+\subsection*{End-to-end quantization}
+In the main results the CH-to-BS aggregates and the broadcast are charged at 8 and 16 bits but applied at full precision. With both quantized inside the learning loop exactly as in Algorithm~1 (\texttt{run\_r1.py B}), global F1 changes by $+$0.000 without attack and $-$0.006 under 20\% scaled sign flip (20 paired seeds).
+
+\subsection*{Material moved from the main text for length}
+Table~S13 (steam events, Section VI-I), Table~S14 (FIT IoT-LAB energy, Section VI-J), Fig.~S3 (global F1 during training, Section VI-A), Fig.~S4 (round structure, Section IV), Table~S15 (full-precision baselines under attack, Section VI-C), Table~S16 (insider attacks, Section VI-K) Table~S17 (lifetime milestones and lifetime ablation, Section VI-B) and Fig.~S5 (F1 versus fraction of attackers, Section VI-C) appeared in the main text of the previous version; their key numbers remain in the main text.
+
+\begin{table}[h]
+\caption{\rev{Detection of Real Steam Events (LWSNDR, 8 TelosB Motes, 4 Events; Trained on Injected Faults Only; 10 Seeds)}}
+\centering\scriptsize\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Method & F1 & Prec. & Rec. & AUC & Events & FA/h\\
+\midrule
+EASFL-M & \pms{0.31}{0.06} & 0.29 & 0.37 & 0.68 & 4.0/4 & 1.7\\
+EASFL (dense filter) & \pms{0.33}{0.05} & 0.28 & 0.42 & 0.70 & 3.9/4 & 1.8\\
+FedAvg, matched & \pms{0.29}{0.08} & 0.28 & 0.34 & 0.64 & 3.7/4 & 1.7\\
+FedAvg-LEACH & \pms{0.24}{0.07} & 0.23 & 0.32 & 0.62 & 3.6/4 & 2.1\\
+Centralized & \pms{0.21}{0.08} & 0.19 & 0.24 & 0.60 & 3.5/4 & 1.8\\
+Local only & \pms{0.37}{0.05} & 0.30 & 0.48 & 0.74 & 3.8/4 & 1.9\\
+Isolation forest (unsup.) & \pms{0.51}{0.01} & 0.35 & 1.00 & 0.98 & 4.0/4 & 3.0\\
+\bottomrule
+\end{tabular}
+
+\vspace{1mm}\parbox{\columnwidth}{\scriptsize Window-level metrics on 33 event and 1{,}510 normal windows; Events: real events with at least one flagged window (mean over seeds); FA/h: false alarms per hour of normal operation.}
+\end{table}
+
+\begin{table}[h]
+\caption{\rev{Energy per Round Measured on 20 FIT IoT-LAB M3 Nodes (100 Rounds per Scheme; Radio On Only While a Node Sends or Receives)}}
+\centering\scriptsize\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & EASFL & FedAvg-LEACH & Centralized\\
+\midrule
+Upload per member (bytes / frames) & 94 / 1 & 1{,}668 / 17 & 480 / 5\\
+CH energy per round (mJ) & 22.9 & 102.1 & 102.3\\
+Participating member (mJ) & 18.3 & 91.3 & 29.3\\
+Non-participating member (mJ) & 11.4 & -- & --\\
+CH radio busy time per round (s) & 0.19 & 0.83 & 0.76\\
+Member frames delivered after retries & 38\% & 18\% & 20\%\\
+\textbf{Cluster energy per round (mJ)} & \textbf{290} & 1{,}745 & 630\\
+Ratio to EASFL, measured & 1.0 & 6.0 & 2.2\\
+Ratio to EASFL, first-order model & 1.0 & 3.1 & 1.7\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\columnwidth]{figs/fig_convergence.pdf}
+\caption{F1 of the global model during training (mean $\pm$ std, \rev{20 seeds; EASFL-M added}). FedAvg-flat degrades as its nodes die.}
+
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=3mm,
+ box/.style={draw, rounded corners=2pt, align=center, inner sep=3pt, minimum height=6mm},
+ arr/.style={-{Stealth[length=2mm]}, thick}]
+\node[box, fill=blue!8] (bs) {Base station\\ trimmed mean over clusters\\ broadcast $w$ (16-bit)};
+\node[box, fill=orange!10, below left=7mm and -6mm of bs] (ch1) {CH: norm + cosine filter,\\ reputation, trimmed mean};
+\node[box, fill=orange!10, below right=7mm and -6mm of bs] (ch2) {CH (energy, distance,\\ degree score)};
+\node[box, fill=green!8, below=7mm of ch1, xshift=-6mm] (m1) {Member: local SGD,\\ top-$k$ + 8-bit + EF};
+\node[box, fill=green!8, right=2mm of m1] (m2) {Low-energy /\\ quarantined: rest};
+\node[box, fill=green!8, below=7mm of ch2] (m3) {Members\\ ($\lceil\rho|C|\rceil$ by energy)};
+\draw[arr] (m1) -- node[left, pos=0.4]{746 b} (ch1);
+\draw[arr, dashed, gray] (m2) -- (ch1);
+\draw[arr] (m3) -- (ch2);
+\draw[arr] (ch1) -- node[left]{8-bit} (bs);
+\draw[arr] (ch2) -- (bs);
+\node[box, fill=gray!8, below=3mm of m2, xshift=8mm, text width=7.4cm] (p) {After training: on-node personalization (3 local epochs + F1-optimal threshold $\tau_i$, no radio cost)};
+\end{tikzpicture}
+\caption{EASFL round structure. Only selected members train and upload compressed updates; CHs filter and aggregate; the BS aggregates clusters robustly and broadcasts the model.}
+\label{fig:arch}
+\end{figure}
+
+\begin{table}[h]
+\caption{F1 With 20\% Malicious Nodes: Global Model / Personalized \rev{(Mean of 20 Seeds; Baselines at Full Precision)}}\label{tab:pois}
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Defence & Sign flip & Stealth & Label flip & Gaussian\\
+\midrule
+FedAvg (mean) & 0.17 / 0.30 & 0.62 / 0.80 & 0.40 / 0.82 & 0.66 / 0.82\\
+Median & 0.60 / 0.81 & 0.60 / 0.81 & 0.52 / 0.82 & 0.60 / 0.82\\
+Trimmed mean & 0.60 / 0.79 & 0.62 / 0.81 & 0.55 / 0.82 & 0.63 / 0.82\\
+Krum & 0.45 / 0.75 & 0.36 / 0.72 & 0.45 / 0.75 & 0.43 / 0.74\\
+EASFL-M w/o robust & 0.21 / 0.39 & 0.65 / 0.81 & 0.40 / 0.82 & 0.68 / 0.82\\
+EASFL-M w/o cosine & 0.65 / 0.81 & 0.65 / 0.81 & 0.61 / 0.83 & 0.68 / 0.82\\
+\textbf{EASFL-M} & \textbf{0.64} / 0.79 & \textbf{0.66} / 0.81 & \textbf{0.61} / 0.82 & \textbf{0.68} / 0.82\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\caption{\rev{Global F1 Under Insider Attacks (Mean $\pm$ Std Over 10 Seeds; Same Compression and Participation for All Rules). Clean EASFL-M on the Same Seeds: 0.667 (Synthetic), 0.574 (Intel Lab)}}\label{tab:insider}
+\centering\scriptsize\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\multicolumn{7}{@{}l}{(a) Coordinate-targeting collusion (shared support), and adaptive colluders (half shared support)}\\
+ & \multicolumn{3}{c}{Synthetic, shared support} & Intel, shared & Synthetic, adaptive & Intel, adaptive\\
+Rule & 10\% & 20\% & 30\% & 20\% & 20\% & 20\%\\
+\midrule
+Matched FedAvg & \pms{0.550}{0.067} & \pms{0.396}{0.037} & \pms{0.356}{0.051} & \pms{0.385}{0.060} & \pms{0.558}{0.048} & \pms{0.509}{0.048}\\
+Matched trimmed mean & \pms{0.593}{0.091} & \pms{0.424}{0.099} & \pms{0.319}{0.050} & \pms{0.382}{0.069} & \pms{0.624}{0.061} & \pms{0.503}{0.050}\\
+Matched support-aware median & \pms{0.570}{0.080} & \pms{0.462}{0.083} & \pms{0.399}{0.066} & \pms{0.351}{0.073} & \pms{0.579}{0.059} & \pms{0.494}{0.063}\\
+EASFL, dense filter & \pms{0.577}{0.099} & \pms{0.430}{0.094} & \pms{0.345}{0.093} & \pms{0.369}{0.156} & \pms{\textbf{0.649}}{0.058} & \pms{0.505}{0.032}\\
+EASFL-M & \pms{0.576}{0.067} & \pms{0.488}{0.065} & \pms{0.427}{0.047} & \pms{0.458}{0.059} & \pms{0.596}{0.049} & \pms{\textbf{0.520}}{0.044}\\
+\textbf{EASFL-M + support test} & \pms{\textbf{0.625}}{0.064} & \pms{\textbf{0.590}}{0.051} & \pms{\textbf{0.575}}{0.095} & \pms{\textbf{0.536}}{0.041} & \pms{0.596}{0.049} & \pms{0.517}{0.044}\\
+\midrule
+\multicolumn{7}{@{}l}{(b) Compromised CHs: flipped aggregate (CH), plus false full-battery reports (F), plus sign-flipping members (M)}\\
+ & \multicolumn{3}{c}{Synthetic, CH+F} & Synthetic, CH+F+M & Intel, CH+F & Intel, CH+F+M\\
+Defence & 10\% & 20\% & 30\% & 20\% & 20\% & 20\%\\
+\midrule
+None (EASFL-M) & \pms{0.088}{0.064} & \pms{0.093}{0.063} & \pms{0.082}{0.062} & \pms{0.116}{0.056} & \pms{0.147}{0.052} & \pms{0.156}{0.029}\\
+Matched FedAvg, no defence & -- & \pms{0.076}{0.064} & -- & \pms{0.098}{0.065} & \pms{0.147}{0.052} & \pms{0.130}{0.068}\\
+Energy bound & -- & \pms{0.095}{0.061} & -- & -- & \pms{0.147}{0.052} & --\\
+BS screening & -- & \pms{0.082}{0.054} & -- & -- & \pms{0.148}{0.043} & --\\
+Cooldown & -- & \pms{0.579}{0.093} & -- & -- & \pms{0.176}{0.036} & --\\
+Screening + cooldown + bound & \pms{0.671}{0.061} & \pms{0.655}{0.073} & \pms{0.252}{0.107} & \pms{0.655}{0.072} & \pms{0.267}{0.099} & \pms{0.518}{0.046}\\
+\textbf{Member audit} & -- & \pms{\textbf{0.683}}{0.073} & -- & -- & \pms{\textbf{0.570}}{0.038} & --\\
+All checks + audit & \pms{0.663}{0.071} & \pms{0.680}{0.057} & \pms{\textbf{0.671}}{0.078} & \pms{\textbf{0.666}}{0.069} & \pms{0.565}{0.036} & \pms{\textbf{0.558}}{0.019}\\
+\bottomrule
+\end{tabular}
+\end{table}

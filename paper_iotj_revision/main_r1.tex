@@ -1,0 +1,478 @@
+\documentclass[journal]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\usepackage[hidelinks]{hyperref}
+\renewcommand{\algorithmicrequire}{\textbf{Input:}}
+\renewcommand{\algorithmicensure}{\textbf{Output:}}
+\newcommand{\pmv}[2]{#1{\scriptsize$\pm$#2}}
+\usepackage{xcolor}
+% Revised text is blue. For the clean version, compile main_clean.tex (defines \cleanversion).
+% First-revision markup is now plain text; changes of this revision (R1) are blue.
+\newcommand{\rev}[1]{#1}
+\ifdefined\cleanversion\newcommand{\rone}[1]{#1}\else\newcommand{\rone}[1]{{\color{blue}#1}}\fi
+\newtheorem{proposition}{Proposition}
+\newtheorem{definition}{Definition}
+\newcommand{\pms}[2]{#1{\tiny$\pm$#2}}
+\newcommand{\revtab}{}
+\newcommand{\ronetab}{\ifdefined\cleanversion\else\color{blue}\fi}
+
+\begin{document}
+
+\title{EASFL: Energy-Aware Federated Anomaly Detection in Wireless Sensor Networks With Mask-Aware Robust Aggregation}
+
+\author{Shiva~Kumar~V
+and~Choupiri~Shivakeshi
+\thanks{Shiva Kumar V (corresponding author) and Choupiri Shivakeshi are with the Department of Computer Science and Engineering, Kishkinda University, Ballari, Karnataka, India (e-mail: shivakumar@kishkindauniversity.edu.in; shivakeshic@kishkindauniversity.edu.in).}}
+
+\markboth{IEEE Internet of Things Journal}{Shiva Kumar V and Shivakeshi: EASFL for Anomaly Detection in WSNs}
+
+\maketitle
+
+\begin{abstract}
+Federated learning (FL) keeps raw sensor data on the nodes of a wireless sensor network (WSN), but exchanging model updates over low-power radios can drain batteries faster than shipping the raw data. We present EASFL, a cluster-based FL framework for on-node anomaly detection that treats energy as a first-class constraint. EASFL combines energy-aware cluster-head and participant selection, top-$k$ sparsified 8-bit updates with error feedback, two-tier robust aggregation with reputation-based quarantine, and zero-communication on-node personalization. \rev{Its mask-aware aggregation (EASFL-M) compares sparsified updates only on the coordinates they carry, so that honest nodes are not mistaken for attackers.} We also introduce a network-level F1-score in which depleted nodes raise no alarms. In a 100-node simulation with a synthetic workload, EASFL cuts traffic by $13\times$ and energy by $3\times$ relative to hierarchical FedAvg, delays the first node death from round \rev{34 to 558}, and attains a network-level F1-score of \rev{0.83} at round 200 against \rev{0.27}, while keeping F1 within 0.07 of its clean value under four poisoning attacks with up to 20\% malicious nodes. \rev{In a semi-synthetic validation that uses the real readings and layout of the 50-mote Intel Lab deployment with injected faults,} EASFL keeps every node alive to round 200, uses $16\times$ less traffic and \rev{$3.2\times$} less energy, matches the per-node F1 of hierarchical FedAvg (\rev{0.57}), and raises network-level F1 from \rev{0.34} to 0.57. \rev{Against baselines given the same compression and participation, mask-aware aggregation resists sign-flip poisoning significantly better on both data sets.}
+\end{abstract}
+
+\begin{IEEEkeywords}
+Wireless sensor networks, federated learning, anomaly detection, energy efficiency, network lifetime, clustering, model poisoning, non-IID data, personalization.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\IEEEPARstart{W}{ireless} sensor networks (WSNs) underpin environmental, structural and industrial monitoring in the Internet of Things (IoT). Their readings are routinely corrupted by spikes, stuck-at values, drifts and noise bursts caused by failing hardware, depleted batteries, environmental extremes or tampering~\cite{ni2009,sharma2010}, and detecting such anomalies close to the source is essential for data quality and security~\cite{rajasegarar2008}. The conventional approach forwards raw readings to a base station (BS) for centralized learning. This exposes potentially sensitive data, adds latency and, crucially for battery-powered nodes, spends scarce energy on bulk transmission.
+
+Federated learning (FL)~\cite{mcmahan2017,kairouz2021} offers an alternative: nodes train locally and share only model updates. FL has been applied to IoT anomaly and intrusion detection~\cite{nguyen2019diot,mothukuri2022}, but most work assumes edge devices with stable power and connectivity~\cite{lim2020}. In a WSN, three problems remain. First, \emph{communication energy}: every round moves a full model from every participant, so naive FL can exhaust the network faster than centralized collection (Section~\ref{sec:results}). Second, \emph{heterogeneity}: each node sees its own environment and fault mix, so data are non-IID and a single global model under-fits individual nodes~\cite{zhao2018,hsu2019}. Third, \emph{trust}: nodes are physically exposed, and a few compromised nodes can poison the shared model~\cite{blanchard2017,fang2020,uddin2025}. Recent WSN studies combine two of these concerns, for example energy-aware client selection with sparsified updates and trust-weighted aggregation~\cite{bhagyalakshmi2026}, or energy-aware participation with model compression for routing~\cite{hawkinson2025}. They report accuracy and energy separately, however, and rarely show how learning choices change node deaths, or how a network that is losing nodes to battery exhaustion detects anomalies.
+
+This paper proposes EASFL, an energy-aware, poisoning-resilient FL framework that addresses all three jointly within the clustered architecture already standard in WSNs~\cite{heinzelman2002,younis2004,abbasi2007}. Our contributions are:
+\begin{enumerate}
+\item A cluster-based FL protocol whose every component (head selection, participant selection, update compression, aggregation) is chosen to reduce radio energy, with an explicit bit-level cost model.
+\item \rev{A mask-aware two-tier robust aggregation rule (EASFL-M) with reputation-based quarantine that requires no trusted root dataset. Its direction filter and trimmed mean act only on the coordinates each top-$k$ sparsified update carries, so Byzantine-robust aggregation works on compressed updates without discarding honest ones.} A zero-communication on-node personalization step completes the framework.
+\item A reproducible evaluation with energy-coupled detection metrics, including a \emph{network-level} F1-score in which nodes that have exhausted their batteries raise no alarms, ablations, four attack models against \rev{five robust-aggregation baselines that use the same compression, participation and cluster-head policy as EASFL (20 seeds, paired significance tests), detection quality over the whole network lifetime,} sensitivity analyses of the synthetic workload, and a validation on real readings and the real layout of the Intel Berkeley Lab deployment. All code and seeds are publicly released.
+\end{enumerate}
+\rone{\textit{What is new.} The building blocks have precedents (energy-aware selection~\cite{younis2004,trindade2024}, error-feedback sparsification~\cite{lin2018dgc,stich2018}, hierarchical aggregation~\cite{liu2020hfl}, robust rules~\cite{blanchard2017,yin2018}); the novelty is (i) EASFL-M, to our knowledge the first Byzantine-robust rule that treats coordinates dropped by top-$k$ sparsification as missing rather than zero (Proposition~\ref{prop:dense}, Table~\ref{tab:matched}); (ii) defending the energy-aware head selection itself against false battery reports (Section~\ref{sec:protect}); and (iii) coupling detection with node deaths through the network-level F1 (Definition~\ref{def:netf1}). Table~\ref{tab:ablation} isolates each component.}
+
+\section{Related Work}
+\textit{Energy-efficient clustering and FL in WSNs.} LEACH~\cite{heinzelman2002} rotates cluster heads (CHs) randomly to spread load, and HEED~\cite{younis2004} uses residual energy and communication cost; see~\cite{abbasi2007} for a survey. These protocols target data gathering. More recent work couples clustering with learning: Baqer~\cite{baqer2025} integrates a hierarchical clustering routing protocol with FL to reduce the number of communication rounds, and FLAR~\cite{hawkinson2025} combines energy-aware participant selection and adaptive model compression to extend WSN lifetime in an FL-based routing scheme. In our earlier work, PRO:GED\_DQN~\cite{shivakumar2026gossip} selects gossiping next hops by residual energy, entropy and node degree and trains a deep Q-network routing model with FL in resource-constrained WSNs. These works use FL to improve routing; EASFL instead uses it to train the anomaly detector itself and makes the learning protocol, rather than the routing layer, energy-aware and robust to poisoning.
+
+\textit{Communication-efficient and energy-aware FL.} Sparsification with error feedback~\cite{lin2018dgc,stich2018} and sparse ternary compression~\cite{sattler2020} reduce upload volume, and adaptive sparsification and quantization~\cite{marnissi2024,compaore2025,zhu2025} tune compression to the energy budget of IoT devices. Client selection accounts for heterogeneous resources~\cite{nishio2019}, and recent schemes select or sample clients by energy in hierarchical and IoT settings~\cite{trindade2024,trindade2026,yang2025symbiotic}. Hierarchical client--edge--cloud aggregation cuts long-haul traffic~\cite{liu2020hfl}; see~\cite{yan2024survey} for a survey. Barbieri \textit{et al.}~\cite{barbieri2025} quantify the energy and carbon footprint of robust FL, including the effect of quantization and sparsification. These works measure cost in bytes, latency or total energy on edge devices; we measure joules under a WSN radio model and report node deaths.
+
+\textit{Robust FL and heterogeneity.} Byzantine-robust rules include Krum~\cite{blanchard2017}, coordinate-wise median and trimmed mean~\cite{yin2018}, and FLTrust, which requires a clean root dataset at the server~\cite{cao2021}. Adaptive attacks~\cite{fang2020} and backdoors~\cite{bagdasaryan2020} show that no single rule suffices~\cite{uddin2025}. For IoT, FLOW~\cite{liu2024flow} filters updates by cosine distance using current and historical rounds, and Hu \textit{et al.}~\cite{hu2024} measure cosine similarity directly on compressed updates; reputation-based consensus~\cite{rashid2025} weights clients by their past behaviour. EASFL's direction filter and quarantine follow the same principles but run in two tiers, at the CH and at the BS, on sparsified and quantized updates. For non-IID data, proximal regularization (FedProx)~\cite{li2020fedprox} and personalization~\cite{arivazhagan2019,tan2023} are common, and recent work combines personalization with poisoning defence~\cite{cao2024,thein2024,sun2025}. Cryptographic secure aggregation~\cite{bonawitz2017} protects update confidentiality but not integrity and is orthogonal to our design. \rev{Table~\ref{tab:novelty} summarizes the differences: to our knowledge no prior scheme makes Byzantine-robust aggregation aware of the sparsity pattern of compressed updates, and none reports node deaths together with robustness to poisoning.}
+
+\begin{table}[t]
+\caption{\rev{Comparison With Related Work}}\label{tab:novelty}
+\centering\scriptsize\setlength{\tabcolsep}{2.4pt}\revtab
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Work & E-sel. & Compr. & Robust & Sparse & Quar. & Pers. & Life\\
+\midrule
+Krum, median, TM~\cite{blanchard2017,yin2018} & -- & -- & \checkmark & -- & -- & -- & --\\
+FLTrust~\cite{cao2021} & -- & -- & \checkmark & -- & -- & -- & --\\
+FLOW~\cite{liu2024flow} & -- & -- & \checkmark & -- & $\circ$ & -- & --\\
+Hu \textit{et al.}~\cite{hu2024} & -- & \checkmark & \checkmark & $\circ$ & -- & -- & --\\
+Reputation consensus~\cite{rashid2025} & -- & -- & \checkmark & -- & \checkmark & -- & --\\
+Robust personalized FL~\cite{cao2024,thein2024,sun2025} & -- & -- & \checkmark & -- & -- & \checkmark & --\\
+Energy-aware selection~\cite{trindade2024} & \checkmark & -- & -- & -- & -- & -- & --\\
+Adaptive compression~\cite{marnissi2024} & $\circ$ & \checkmark & -- & -- & -- & -- & --\\
+Clustered FL routing~\cite{baqer2025} & $\circ$ & -- & -- & -- & -- & -- & --\\
+FLAR~\cite{hawkinson2025} & \checkmark & \checkmark & -- & -- & -- & -- & $\circ$\\
+Bhagyalakshmi \textit{et al.}~\cite{bhagyalakshmi2026} & \checkmark & \checkmark & $\circ$ & -- & -- & -- & --\\
+TEA-FL~\cite{reis2026} & \checkmark & -- & $\circ$ & -- & $\circ$ & -- & --\\
+\textbf{EASFL-M (this work)} & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark\\
+\bottomrule
+\end{tabular}
+
+\vspace{1mm}\parbox{\columnwidth}{\scriptsize E-sel.: energy-aware participant or head selection; Compr.: update compression; Robust: Byzantine-robust aggregation; Sparse: robust aggregation that treats unsent coordinates as missing rather than zero; Quar.: reputation or quarantine of nodes; Pers.: personalization; Life: node deaths (FND/HND/LND) reported under a radio energy model. \checkmark: addressed; $\circ$: partly (e.g.\ trust-weighted averaging, cosine tests on compressed updates, lifetime as a design goal without node-death results); --: not addressed, as described in the cited works.}
+\end{table}
+
+
+\rev{\textit{Trust models, state estimation and intrusion detection in WSNs.} Reputation and trust frameworks let nodes rate their neighbours from observed behaviour, for example with a Bayesian beta reputation system~\cite{ganeriwal2008}; best practices for such systems are reviewed in~\cite{lopez2010}. Probabilistic state estimation detects faulty sensors from the residuals of a model of the monitored process, for instance trust-enhanced distributed Kalman filtering~\cite{shaheen2025}, and intrusion detection systems flag anomalous node or traffic behaviour, often with context such as location or protocol state~\cite{butun2014}. These methods judge \emph{nodes} or \emph{readings} and are complementary to EASFL. EASFL protects the \emph{training process}: its reputation scores are computed from model updates, its direction test runs on sparsified updates without discarding honest ones that carry different coordinates. A trust score from an existing IDS could be fed into EASFL's CH score or quarantine in place of, or in addition to, the update-based suspicion score.}
+
+\rone{\textit{Federated detection in vehicular and transit systems.} FLITE~\cite{heidari2026flite} schedules vehicles and transmit power by data quality, channel and device energy; FedIoV~\cite{heidari2026fediov} adds two-stage robust aggregation; AXLE~\cite{heidari2026axle} adds differential privacy at roadside units; HAMID~\cite{heidari2026hamid} aggregates over vehicles, edge and cloud with learned participant selection; SATI~\cite{heidari2026sati} detects delay-affected sensor anomalies in bus fleets. These systems are not limited by small node batteries; EASFL targets battery-limited sensor nodes and robust aggregation on sparsified updates.}
+
+\textit{FL for sensor and IoT anomaly detection.} D\"IoT~\cite{nguyen2019diot} and~\cite{mothukuri2022} detect compromised IoT devices with FL, and communication-efficient on-device FL has been applied to industrial time-series anomaly detection~\cite{liu2021jiot}; on-board training on microcontrollers is now feasible~\cite{ficco2024}. These works target gateways or mains-powered devices and do not model radio energy or lifetime. In sensor networks, FL has been used for ensemble online anomaly detection with cloud aggregation~\cite{gayathri2024}, for threat detection~\cite{gupta2025}, and for lightweight environmental monitoring with energy-weighted aggregation of detection thresholds~\cite{yan2024lsens}. Closest to our work, Bhagyalakshmi \textit{et al.}~\cite{bhagyalakshmi2026} combine a CNN--GRU detector, trust-weighted server-side aggregation, top-$k$ sparsification and client selection based on energy level, network lifespan and link quality for WSN anomaly detection on the WUSTL and Intel Lab data, and evaluate accuracy, convergence and robustness to unreliable connections and noise. TEA-FL~\cite{reis2026} guides client participation and aggregation jointly by residual energy and trust scores in WSN settings, evaluated on proxy activity-recognition and intrusion-detection benchmarks, and its authors note that it is not a complete Byzantine-robust defence. EASFL differs from both in four respects: it uses a clustered two-tier architecture and selects CHs as well as participants by residual energy; it evaluates the defence against explicit model- and data-poisoning attacks rather than dropout and noise; it personalizes the detector on each node without extra communication; and it reports the outcome as node deaths (FND, HND, LND) under a bit-level energy model, together with a network-level F1-score in which dead nodes raise no alarms.
+
+\section{System Model}\label{sec:model}
+\subsection{Network and Energy Model}
+$N$ static nodes are deployed uniformly in an $L\times L$ field with a BS outside the field. Node $i$ starts with heterogeneous energy $E_i^0\sim\mathcal{U}[0.25,0.75]$\,J. Time is divided into rounds; in each round clusters are formed, members exchange data or updates with their CH, and CHs communicate with the BS over a single hop. We adopt the first-order radio model~\cite{heinzelman2002}: transmitting $\ell$ bits over distance $d$ costs
+\begin{equation}
+E_{\mathrm{tx}}(\ell,d)=\begin{cases}\ell E_{\mathrm{elec}}+\ell\varepsilon_{\mathrm{fs}}d^{2}, & d<d_0,\\ \ell E_{\mathrm{elec}}+\ell\varepsilon_{\mathrm{mp}}d^{4}, & d\ge d_0,\end{cases}
+\end{equation}
+and $E_{\mathrm{rx}}(\ell)=\ell E_{\mathrm{elec}}$,
+with $d_0=\sqrt{\varepsilon_{\mathrm{fs}}/\varepsilon_{\mathrm{mp}}}\approx 87.7$\,m. CHs spend $E_{\mathrm{DA}}$ per bit to aggregate. Local training costs $e_s$ joules per sample-pass, so a round of $n_s$ samples costs $n_se_s$. Every packet carries a 200-bit header, and cluster advertisement and join messages are 200-bit control packets. A packet is lost independently with probability $p_\ell$. \rone{\textit{Per-round energy by role.} Let $b_{\mathrm{c}}=200$ bits be a control packet, $b_{\mathrm{up}}$, $b_{\mathrm{CH}}$ and $b_{\mathrm{dn}}$ the bits of a member upload, a CH-to-BS aggregate and the model broadcast (each with its header), $k_t$ the number of CHs in round $t$, $n_s$ the local training samples, and $d_{ic}$, $d_c$ the member--CH and CH--BS distances. In round $t$, under the radio model~(1)~\cite{heinzelman2002}, a participating member $i$ of cluster $C$ with head $c$, a non-participating member and the CH spend}
+\begin{align}
+e^{\mathrm{P}}_i&=e^{\mathrm{N}}_i+n_se_s+E_{\mathrm{tx}}(b_{\mathrm{up}},d_{ic}),\nonumber\\
+e^{\mathrm{N}}_i&=E_{\mathrm{rx}}(k_tb_{\mathrm{c}})+E_{\mathrm{tx}}(b_{\mathrm{c}},d_{ic})+E_{\mathrm{rx}}(b_{\mathrm{dn}}),\label{eq:roles}\\
+e^{\mathrm{CH}}_c&=E_{\mathrm{tx}}(b_{\mathrm{c}},r_{\mathrm{a}})+(|C|-1)E_{\mathrm{rx}}(b_{\mathrm{c}})+|\mathcal{R}_c|\big(E_{\mathrm{rx}}(b_{\mathrm{up}})+E_{\mathrm{DA}}b_{\mathrm{up}}\big)\nonumber\\
+&\quad+E_{\mathrm{tx}}(b_{\mathrm{CH}},d_c)+E_{\mathrm{rx}}(b_{\mathrm{dn}})+\mathbf{1}[c\in\mathcal{P}_C]\,n_se_s,\nonumber
+\end{align}
+\rone{where $r_{\mathrm{a}}=30$\,m is the advertisement range and $\mathcal{R}_c$ the set of participants whose uploads reach the CH. The BS is mains-powered, so its broadcast costs the nodes only reception. With Table~\ref{tab:params}, a participating member spends 0.80\,mJ per round under EASFL (1.78\,mJ under hierarchical FedAvg) and a ten-member CH 125\,m from the BS 2.32\,mJ (12.8\,mJ); Section~\ref{sec:extra} gives the breakdown. \textit{Battery model.} Each node holds an ideal energy reservoir: consumption is subtracted linearly, without rate-capacity or recovery effects, self-discharge or harvesting.} A node dies when its energy reaches zero. \rone{Idle listening and sleep, equal across schemes to first order, are not charged; the hardware measurement (Section~\ref{sec:testbed}) includes them.} \rev{Lifetime is reported as the number of rounds until the first node dies (FND), half of the nodes have died (HND) and 90\% have died (LND). $E_{200}$ denotes the total energy consumed by all nodes during the first 200 rounds, the length of the learning experiments.}
+
+\subsection{Sensing Workload and Fault Model}
+Because labelled fault data from real deployments are scarce and their ground truth is uncertain~\cite{sharma2010}, we use a fully specified synthetic workload that reproduces the structure of indoor/outdoor environmental WSNs. Node $i$ samples temperature, humidity, light and supply voltage once per minute:
+\begin{align}
+T_i(t)&=\bar T_i+A_i\sin(2\pi t/1440+\phi_i)+n_T,\nonumber\\
+H_i(t)&=\bar H_i-1.5\,(T_i(t)-\bar T_i)+n_H,\\
+L_i(t)&=\bar L_i\max\!\big(0,\sin(2\pi t/1440+\phi_i)\big)+n_L,\nonumber\\
+V_i(t)&=2.9-10^{-5}t+n_V,\nonumber
+\end{align}
+with $\bar T_i\sim\mathcal{U}[18,30]^\circ$C, $A_i\sim\mathcal{U}[1,5]$, $\bar H_i\sim\mathcal{U}[30,60]\%$, $\bar L_i\sim\mathcal{U}[100,600]$\,lux and zero-mean Gaussian noise with standard deviations $\kappa_i(0.15,0.5,10,0.005)$, $\kappa_i\sim\mathcal{U}[0.7,1.6]$; 40\% of nodes are outdoor, with three-fold light noise. Readings are grouped into windows of $W=10$ samples. Each window of node $i$ is anomalous with a node-specific rate $\lambda_i=\mathrm{clip}(\mathrm{LogNormal}(\ln 0.07,0.8),0.01,0.30)$, and the fault type is drawn from a node-specific mixture $\boldsymbol\pi_i\sim\mathrm{Dir}(\alpha\mathbf{1})$, $\alpha=0.5$, over the four types catalogued in~\cite{ni2009,sharma2010}: \emph{spike} (one sample offset), \emph{stuck-at} (a channel frozen), \emph{drift} (a linear ramp) and \emph{noise burst}. The fault affects one random channel with magnitude $a\sim\mathcal{U}[3,8]$ times that channel's noise level. The Dirichlet prior makes the label and fault distributions non-IID across nodes, with $\alpha$ controlling the degree~\cite{hsu2019}.
+
+From each window we extract, per channel, the standard deviation, range, maximum absolute first difference, absolute linear-trend slope, maximum absolute residual after detrending and fraction of repeated samples, giving 24 features. Features are scaled by the nominal channel noise, log-compressed and standardized with network-wide means and variances; these 48 scalars are obtained once at deployment by aggregating per-node sums and sums of squares, at a cost comparable to a single model update. Each node holds 200 training windows and is tested on the following 100 windows.
+
+\subsection{Detector and Threat Model}
+Every scheme uses the same detector, a 24--16--1 multilayer perceptron with ReLU hidden units and a sigmoid output ($P=417$ parameters), trained with class-weighted binary cross-entropy (positive weight 4) by mini-batch SGD. In FL rounds, each participant runs one local epoch on up to 150 windows (learning rate 0.15, batch 16) and reports its update $\Delta_i=w_i-w$.
+
+A fraction $m$ of nodes is compromised at deployment. Compromised nodes follow the protocol but corrupt their own updates using one of four attacks: \emph{scaled sign flip} ($-4\Delta_i$); \emph{stealth sign flip} ($-\Delta_i$, which preserves the norm); \emph{label flip} (training on inverted labels); and \emph{Gaussian} (random direction with twice the honest norm). \rev{Compromised nodes can also be elected CH. A compromised CH can replace its cluster aggregate (we use $-4\times$ the honest aggregate) and can report a full battery so that the energy-aware score elects it. Attackers can also collude by sending only a shared set of coordinates. Sections~\ref{sec:protect} and~\ref{sec:insider} describe and evaluate the defences; elsewhere CHs are honest.}
+
+\section{The EASFL Framework}\label{sec:method}
+Algorithm~\ref{alg:easfl} summarizes one EASFL round (diagram: Supplementary Fig.~S4).
+
+
+
+\subsection{Energy-Aware Cluster-Head Selection}
+Let $\mathcal{A}$ be the set of alive nodes and $k=\mathrm{round}(p|\mathcal{A}|)$ with $p=0.1$. Each alive node receives the score
+\begin{equation}
+S_i=\big(0.5\,\hat E_i+0.3\,\hat D_i+0.2\,\hat G_i\big)\,\mathbf{1}[i\notin\mathcal{Q}],\label{eq:score}
+\end{equation}
+where $\hat E_i=E_i/\max_j E_j$ is normalized residual energy, $\hat D_i=1-(d_i-d_{\min})/(d_{\max}-d_{\min})$ rewards proximity to the BS, $\hat G_i$ is the normalized number of neighbours within 25\,m, and $\mathcal{Q}$ is the set of quarantined nodes. CHs are chosen greedily in decreasing $S_i$ subject to a minimum separation of 20\,m, which spreads clusters spatially. Each member joins its nearest CH. Unlike LEACH's randomized rotation, this keeps the energetically expensive CH role away from weak nodes.
+
+\rone{\textit{Formulation.} The first node death is postponed most by keeping the most depleted node as far from exhaustion as possible in every round. With the role costs of~(\ref{eq:roles}), the ideal per-round choice of heads $\mathcal{H}$ and participant sets $\{\mathcal{P}_C\}$ is}
+\begin{equation}
+\max_{\mathcal{H},\{\mathcal{P}_C\}}\ \min_{i\in\mathcal{A}}\ \big(E_i-e_i(\mathcal{H},\{\mathcal{P}_C\})\big)\ \ \text{s.t.}\ \ |\mathcal{H}|=k,\ \|x_h-x_{h'}\|\ge20\,\text{m},\ |\mathcal{P}_C|=\lceil\rho|C|\rceil,\label{eq:opt}
+\end{equation}
+\rone{where $x_h$ is the position of head $h$ and members join their nearest head. This combinatorial max--min facility-location problem~\cite{drezner2002} depends on the clusters the choice creates and is impractical to solve every round. The score~(\ref{eq:score}) approximates it by the determinants of $e^{\mathrm{CH}}_c$ relative to the head's reserve: residual energy, distance to the BS (the CH uplink, $\propto d_c^4$ beyond $d_0$, is the largest CH cost) and neighbour density. Lifetime is insensitive to the weights while energy dominates (Supplementary Table~S9, 20 seeds): FND is 545--560 for energy weights 0.4--1.0, 521 with equal weights and 150 with distance only.}
+
+\subsection{Energy-Aware Participant Selection}
+Within cluster $C$, only nodes with $E_i>E_{\min}=0.025$\,J that are not quarantined are eligible, and the $\lceil\rho|C|\rceil$ eligible members with the highest residual energy participate ($\rho=0.5$). The others skip training and uploading but still receive the global model, so they keep detecting with the latest model. \rone{Inside a cluster the participation cost $\delta_i=e^{\mathrm{P}}_i-e^{\mathrm{N}}_i=n_se_s+E_{\mathrm{tx}}(b_{\mathrm{up}},d_{ic})$ varies by less than 3\% across members, because member links are short.}
+\begin{proposition}\label{prop:psel}
+\rone{If every eligible member of a cluster pays the same participation cost $\delta$, choosing the $\lceil\rho|C|\rceil$ members with the largest residual energy maximizes $\min_{i\in C}(E_i-\delta\,\mathbf{1}[i\in\mathcal{P}_C])$ over all participant sets of that size, i.e., it solves the participant part of~(\ref{eq:opt}).}
+\end{proposition}
+\rone{The proof, a standard exchange argument~\cite{kleinberg2006}, is in Supplementary Section~S-F.}
+
+\subsection{Compressed Updates}
+Participants upload a sparsified, quantized update with error feedback~\cite{stich2018,lin2018dgc}. With residual memory $r_i$ (initially zero), node $i$ forms $v_i=\Delta_i+r_i$, keeps the $K=\lceil0.1P\rceil=42$ entries of largest magnitude, quantizes them uniformly to 8 bits with scale $s=\max|v_{i,k}|/127$, sends the result $q_i$ and sets $r_i\leftarrow v_i-q_i$. \rev{Each kept entry is rounded to the nearest level, $q_{i,k}=s\,\mathrm{round}(v_{i,k}/s)$ with $s=\max_k|v_{i,k}|/127+10^{-12}$; indices are sent as 9-bit integers and $s$ as one 32-bit float.} An upload thus takes $K(8+\lceil\log_2P\rceil)+32=746$ bits instead of $32P=13{,}344$ (17.9$\times$ smaller). CHs send dense 8-bit aggregates to the BS (3,368 bits, 4$\times$ smaller) and the BS broadcasts the model in 16-bit precision (6,672 bits).
+
+\rone{\textit{Scale, residual and rare anomalies.} The scale $s$ is set per update from its largest kept entry, so nothing is clipped and each kept entry errs by at most $s/2$~\cite{widrow2008}. With $\mathcal{C}=Q_8\circ\mathrm{Top}_K$, node $i$ sends $q_i^t=\mathcal{C}(\Delta_i^t+r_i^t)$ and keeps $r_i^{t+1}=\Delta_i^t+r_i^t-q_i^t$, so}
+\begin{equation}
+\textstyle\sum_{\tau\le t}q_i^\tau=\sum_{\tau\le t}\Delta_i^\tau-r_i^{t+1}:\label{eq:ef}
+\end{equation}
+\rone{unsent coordinates are delayed, not lost. Since $\|v-\mathrm{Top}_K(v)\|^2\le(1-K/P)\|v\|^2$~\cite[Lemma~A.1]{stich2018}, $\|v-\mathcal{C}(v)\|^2\le(1-\gamma)\|v\|^2$ with $\gamma=K/P-K/(4\cdot127^2)\approx0.10$, the contraction under which error-feedback SGD keeps the rate of uncompressed SGD~\cite{stich2018,karimireddy2019}; it also bounds the residual by $\frac{\sqrt{1-\gamma}}{1-\sqrt{1-\gamma}}\max_\tau\|\Delta_i^\tau\|\approx18.5\max_\tau\|\Delta_i^\tau\|$~\cite{karimireddy2019}, while the measured residual is only 2.08 times the current update. Over top-5\% to 20\% and 4 to 16 bits, F1 changes by at most 0.007 ($p\ge0.57$; Supplementary Table~S10); without error feedback it falls from 0.680 to 0.635 ($p=0.006$). Compression does not suppress rare anomalies: on fault families below 10\% of a node's own faults, recall is 0.79 with top-10\% 8-bit updates against 0.77 with dense updates, and on every fault family recall is at least as high as with dense updates. Member uploads are only 3\% of the energy, so smaller settings would save at most 2.1\% of $E_{200}$; we keep $K=0.1P$ and 8 bits as a margin.}
+
+\subsection{Two-Tier Robust Aggregation with Quarantine}
+At CH $c$, let $U=\{u_i\}$ be the received (decoded) updates and $\tilde u=\mathrm{med}(U)$ their coordinate-wise median. Update $u_i$ is flagged if
+\begin{equation}
+\|u_i\|>3\,\mathrm{med}_j\|u_j\|\quad\text{or}\quad\cos(u_i,\tilde u)<0 .
+\end{equation}
+Each node keeps a suspicion score $f_i\leftarrow0.7f_i+\mathbf{1}[\text{flagged}]$; when $f_i>1.5$ (roughly two flags in three rounds) the node is quarantined for 20 rounds, during which it is excluded from participation and from CH candidacy. Unflagged updates are combined with a coordinate-wise trimmed mean (trim ratio 0.2), or the median if fewer than five remain~\cite{yin2018}. The BS combines cluster aggregates with a trimmed mean (ratio 0.1) when at least five arrive, and a sample-weighted mean otherwise. No trusted root dataset is needed, unlike~\cite{cao2021}.
+
+\rev{\textit{Mask-aware aggregation (EASFL-M, the proposed rule).} Both the direction test and the trimmed mean above treat the zeros left by top-$k$ sparsification as values. Two honest nodes that keep different coordinates then appear to disagree, and a coordinate kept by only a few nodes is pulled towards zero by the others. EASFL-M makes both steps aware of each update's support $\mathcal{S}_i=\{j:u_{i,j}\neq0\}$. Let $c_j$ be the number of received updates that kept coordinate $j$. The reference is $\tilde u_j=\mathrm{med}\{u_{i,j}:j\in\mathcal{S}_i\}$ if $c_j\ge1$ and $\tilde u_j=0$ otherwise, and the direction test compares $u_i$ with $\tilde u$ on $\mathcal{S}_i$ only:}
+\begin{equation}
+\cos_{\mathcal{S}_i}(u_i,\tilde u)=\frac{\sum_{j\in\mathcal{S}_i}u_{i,j}\tilde u_j}{\|u_i\|\,\|\tilde u_{\mathcal{S}_i}\|+\epsilon}<0,\qquad \epsilon=10^{-12}.\label{eq:mcos}
+\end{equation}
+\rev{Because $u_i$ is zero outside $\mathcal{S}_i$, $\|u_i\|$ is also its norm on its support. If $\tilde u_{\mathcal{S}_i}=0$ or $\mathcal{S}_i=\emptyset$, the cosine is 0, the direction test does not fire and $u_i$ is judged by the norm test alone. The direction test is applied only when at least three updates reach the CH. Unflagged updates $U'$ are combined per coordinate as
+\begin{equation}
+\bar u_j=\frac{c'_j}{|U'|}\,\mathrm{TM}_{\beta_j}\{u_{i,j}:i\in U',\,j\in\mathcal{S}_i\},\label{eq:mtm}
+\end{equation}
+where $c'_j$ counts the unflagged updates that kept $j$, $\mathrm{TM}_\beta$ removes the $\lfloor\beta c'_j\rfloor$ smallest and largest values and averages the rest, $\beta_j=0.2$ if $c'_j\ge5$ and 0 otherwise, and $\bar u_j=0$ if $c'_j=0$. \rone{With $\beta_j=0$ this equals the plain mean of the sparse updates, $\frac{1}{|U'|}\sum_{i\in U'}u_{i,j}$; with trimming it is a robust estimate of the same quantity.} If every update at a CH is flagged, none is discarded in that round, but the flags still raise the suspicion scores. A sign-flipped or label-flipped update still opposes the reference on its own support and is flagged, while an honest update with a different support is not. EASFL-M needs no extra communication and the same $O(|U|P\log|U|)$ computation at the CH. \rone{Two properties justify the rule.}
+\begin{proposition}\label{prop:dense}
+\rone{Let $n$ updates reach a CH and let coordinate $j$ be kept by $c_j$ of them. (a) The dense coordinate-wise median is $0$ whenever $c_j<n/2$. (b) If the $c_j$ kept values share a sign and $c_j\le\lfloor\beta n\rfloor$, the dense trimmed mean with ratio $\beta$ discards all of them and returns $0$. (c) The mask-aware reference $\tilde u_j$ is the median of the $c_j$ kept values, whatever $c_j$ is.}
+\end{proposition}
+\rone{The proof, which uses only the definitions of the coordinate-wise median and trimmed mean~\cite{yin2018}, is in Supplementary Section~S-F. On the synthetic workload 80\% of the coordinates an honest update carries are kept by fewer than half of the updates at its CH, so the dense reference is zero on most of each honest support and the dense cosine rests on a few shared coordinates; this explains the dense filter's false quarantines (Section~\ref{sec:falseq}) and its F1 loss on Intel Lab (Section~\ref{sec:intel}).}
+\begin{proposition}\label{prop:tm}
+\rone{Let coordinate $j$ be kept by $c'_j\ge5$ unflagged updates, of which $b_j$ are Byzantine. If $b_j\le\lfloor0.2c'_j\rfloor$, then $\bar u_j$ in~(\ref{eq:mtm}) lies in $\frac{c'_j}{|U'|}[\min_{h}u_{h,j},\max_{h}u_{h,j}]$, where $h$ ranges over the honest updates that kept $j$.}
+\end{proposition}
+\rone{(Proof in Supplementary Section~S-F; it follows the order-statistics argument used for the trimmed mean in~\cite{yin2018}.) Robustness thus needs attackers to hold at most 20\% of the updates \emph{carrying a coordinate}, which support-sharing colluders could exceed; the support-collusion test below closes this gap. A sign flip $-\lambda v$ has $\cos_{\mathcal{S}}(-\lambda v,\tilde u)=-\cos_{\mathcal{S}}(v,\tilde u)$ for every $\lambda>0$, so scaled and norm-preserving flips are flagged alike.} Unless stated otherwise, ``EASFL'' in Sections~\ref{sec:matched}--\ref{sec:lifetimef1} denotes EASFL-M; the variant with the dense filter is reported as an ablation.}
+
+\rev{\textit{Support-collusion test.} Because the reference of EASFL-M is computed per coordinate from the updates that carry it, attackers that agree to send the same coordinates could dominate those coordinates in a small cluster. Honest top-$k$ supports overlap little: over 5{,}047 honest pairs in one cluster run their Jaccard similarity\rone{~\cite{jaccard1912}} had median 0.12 and maximum 0.56, while colluders sending a shared set have similarity 1. The CH therefore also flags any update whose support has Jaccard similarity above $\tau=0.7$ with another update in the same round. The test needs no communication and costs $O(|U|^2K)$ operations at the CH.}
+
+\subsection{\rev{Protecting the Aggregation Path}}\label{sec:protect}
+\rev{The CH score of Section~\rone{IV-A} uses residual energy, which nodes report themselves, and the CH aggregates on behalf of its members. Both can be abused by a compromised node. The BS keeps every node's suspicion score, strike count and quarantine state and broadcasts the quarantine list together with the model (a few bytes per round, not counted in the traffic figures). It applies three checks. (i) \emph{Member audit}: in each cluster one participant, chosen by the BS at random after the round, also sends its compressed update (746 bits) directly to the BS; the CH aggregate is rejected if its cosine with that update on the update's support is negative, because an honest aggregate contains that update. Each rejection is a strike against the CH, and two strikes quarantine it for 100 rounds. (ii) \emph{Energy bound}: the BS knows each node's roles and so a lower bound on the energy it has spent; a reported residual energy above the largest initial energy minus that bound is capped at the bound. (iii) Optionally, a \emph{CH cooldown} that lets a node serve as CH at most once every $1/p$ rounds, and BS-level screening of cluster aggregates by norm and direction. All checks reuse quantities the protocol already has.}
+
+\subsection{On-Node Personalization}
+Non-IID fault mixes and rates make a single decision rule sub-optimal for every node. After federated training, each node fine-tunes the received model for three epochs on its own windows (learning rate 0.05) and selects the decision threshold $\tau_i$ that maximizes F1 on its training windows, in the spirit of personalized FL~\cite{arivazhagan2019,tan2023}. This step costs about 600 sample-passes ($\approx1.2$\,mJ, the training energy of four FL rounds) and no radio traffic.
+
+\begin{algorithm}[t]
+\caption{\rone{One EASFL-M Round (Notation of Sections III--IV)}}\label{alg:easfl}
+\begin{algorithmic}[1]
+\ronetab
+\Require global model $w$; residual energies $\{E_i\}$; suspicion scores $\{f_i\}$; quarantine set $\mathcal{Q}$; residuals $\{r_i\}$
+\State Score alive nodes by $S_i$~(\ref{eq:score}) (reported energies capped by the BS energy bound, Sec.~IV-E); pick $k=\mathrm{round}(p|\mathcal{A}|)$ heads greedily with 20\,m separation; every other alive node joins its nearest head
+\For{each cluster $C$ with head $c$}
+ \State $\mathcal{P}_C\gets$ the $\lceil\rho|C|\rceil$ nodes of largest $E_i$ in $\{i\in C: E_i>E_{\min},\ i\notin\mathcal{Q}\}$
+ \For{$i\in\mathcal{P}_C$} \Comment{in parallel}
+   \State $\Delta_i\gets\mathrm{SGD}(w,\mathcal{D}_i)-w$; \ $v_i\gets\Delta_i+r_i$
+   \State $q_i\gets Q_8(\mathrm{Top}_K(v_i))$; \ $r_i\gets v_i-q_i$; \ send $q_i$ to $c$ \Comment{746 bits}
+ \EndFor
+ \State $c$: for the received set $U$, compute $\tilde u_j$ and flag $u_i$ by the norm test, $\cos_{\mathcal{S}_i}(u_i,\tilde u)<0$~(\ref{eq:mcos}) if $|U|\ge3$, and support Jaccard $>0.7$ (Sec.~IV-D)
+ \State $c$: $f_i\gets0.7f_i+\mathbf{1}[\text{flagged}]$; if $f_i>1.5$, add $i$ to $\mathcal{Q}$ for 20 rounds
+ \State $c$: $a_C\gets$ mask-aware trimmed mean~(\ref{eq:mtm}) of unflagged updates (all of $U$ if all are flagged); send $Q_8(a_C)$ to the BS \Comment{3,368 bits}
+ \State BS (member audit, Sec.~IV-E): audit one random participant $j\in\mathcal{P}_C$ ($q_j$ sent directly); if $\cos_{\mathcal{S}_j}(a_C,q_j)<0$, reject $a_C$ and give $c$ a strike (two strikes: $c\in\mathcal{Q}$ for 100 rounds)
+\EndFor
+\State BS: $w\gets w+\mathrm{TrMean}_{0.1}(\{a_C\})$ if at least five aggregates were accepted, else their participant-weighted mean; broadcast $Q_{16}(w)$ and $\mathcal{Q}$
+\Ensure updated $w$, $\{f_i\}$, $\mathcal{Q}$, $\{r_i\}$; after training each node personalizes $(w_i,\tau_i)$ (Section~IV-F)
+\end{algorithmic}
+\end{algorithm}
+
+\section{Experimental Setup}\label{sec:setup}
+Table~\ref{tab:params} lists the parameters. All results are means $\pm$ standard deviations over \rone{20 seeds unless stated otherwise (10 seeds for Fig.~\ref{fig:pois} and Supplementary Tables~S13 and~S16, and 5 seeds for the 30\% attack columns of Section~\ref{sec:matched})}; each seed fixes the deployment, energies, attackers and data, so all schemes see identical conditions. Learning runs last 200 rounds; lifetime runs, which use the same energy accounting, continue until all nodes die (at most 4,000 rounds). The simulator is a round-based Python implementation of the model in Section~\ref{sec:model}; it abstracts the MAC layer and assumes perfect scheduling inside clusters. \rone{In Tables~\ref{tab:main}--\ref{tab:matched} the CH-to-BS aggregates and the broadcast are charged at 8 and 16 bits but applied at full precision inside the learning loop. Quantizing them as in Algorithm~\ref{alg:easfl} changes global F1 by $+$0.000 without attack and $-$0.006 under 20\% sign flip (20 seeds, paired), within seed-to-seed variation.}
+
+\begin{table}[t]
+\caption{Simulation Parameters}\label{tab:params}
+\centering\scriptsize
+\begin{tabular}{@{}ll@{}}
+\toprule
+Parameter & Value\\
+\midrule
+Nodes, field, BS position & 100; $100\times100$\,m; (50, 175)\,m\\
+Initial energy & $\mathcal{U}[0.25,0.75]$\,J\\
+$E_{\mathrm{elec}}$, $E_{\mathrm{DA}}$ & 50\,nJ/bit, 5\,nJ/bit\\
+$\varepsilon_{\mathrm{fs}}$, $\varepsilon_{\mathrm{mp}}$ & 10\,pJ/bit/m$^2$, 0.0013\,pJ/bit/m$^4$\\
+Training energy $e_s$ & 2\,$\mu$J per sample-pass\\
+Header / control packet & 200 / 200 bits\\
+CH fraction $p$; participation $\rho$ & 0.1; 0.5\\
+Packet loss $p_\ell$ & 0.05 (swept 0--0.3)\\
+Model & MLP 24--16--1, $P=417$\\
+Local training & 1 epoch, $\le$150 windows, lr 0.15, batch 16\\
+Compression & top-10\% (K=42), 8-bit, error feedback\\
+Payloads (bits) & FedAvg 13,344; EASFL 746 up,\\
+ & 3,368 CH$\to$BS, 6,672 down\\
+Centralized raw data & 60 samples $\times$ 4 ch.\ $\times$ 16 bits per node-round\\
+Rounds; seeds & 200 (learning), $\le$4000 (lifetime); \rone{20}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textit{Baselines.} \emph{Centralized} (CL): nodes send raw 16-bit samples through LEACH clusters to the BS, which trains the same MLP for 30 epochs on all data. \emph{Local}: each node trains its own MLP for 30 epochs without communication. \emph{FedAvg-flat}: all alive nodes train and send full-precision updates directly to the BS~\cite{mcmahan2017}. \emph{FedAvg-LEACH}: hierarchical FedAvg~\cite{liu2020hfl} over LEACH clusters with full-precision updates. For robustness we also equip FedAvg-LEACH with coordinate-wise \emph{median}, \emph{trimmed mean} (ratio 0.2)~\cite{yin2018} and \emph{Krum} ($f=0.2n$)~\cite{blanchard2017}, applied at both CH and BS.
+
+\textit{Metrics.} Detection: accuracy, precision, recall, F1, false-positive rate (FPR) and AUC over all test windows of all nodes, for the global model (threshold 0.5) and after personalization. \rev{Because a depleted node cannot raise alarms, we also report \emph{network-level} F1.} 
+\begin{definition}\label{def:netf1}
+\rone{Let $\mathcal{A}(t)$ be the nodes alive at round $t$ and, for node $i$, let $\mathrm{TP}_i,\mathrm{FP}_i,\mathrm{FN}_i$ count its personalized decisions on its test windows and $\Pi_i$ its anomalous test windows. The network-level counts are $\mathrm{TP}^{\mathrm{net}}(t)=\sum_{i\in\mathcal{A}(t)}\mathrm{TP}_i$, $\mathrm{FP}^{\mathrm{net}}(t)=\sum_{i\in\mathcal{A}(t)}\mathrm{FP}_i$ and $\mathrm{FN}^{\mathrm{net}}(t)=\sum_{i\in\mathcal{A}(t)}\mathrm{FN}_i+\sum_{i\notin\mathcal{A}(t)}\Pi_i$, and}
+\begin{equation}
+\mathrm{F1}^{\mathrm{net}}(t)=\frac{2\,\mathrm{TP}^{\mathrm{net}}(t)}{2\,\mathrm{TP}^{\mathrm{net}}(t)+\mathrm{FP}^{\mathrm{net}}(t)+\mathrm{FN}^{\mathrm{net}}(t)}.\label{eq:netf1}
+\end{equation}
+\end{definition}
+\rone{This extends the F1-score~\cite{vanrijsbergen1979}: dead nodes raise no alarms. With live-node precision $p_{\mathcal{A}}$, recall $r_{\mathcal{A}}$ and share $\kappa(t)$ of anomalies on live nodes, network precision is $p_{\mathcal{A}}$, network recall $\kappa r_{\mathcal{A}}$ and}
+\begin{equation}
+\mathrm{F1}^{\mathrm{net}}=\frac{2p_{\mathcal{A}}\kappa r_{\mathcal{A}}}{p_{\mathcal{A}}+\kappa r_{\mathcal{A}}}\le\frac{2p_{\mathcal{A}}r_{\mathcal{A}}}{p_{\mathcal{A}}+r_{\mathcal{A}}}=\mathrm{F1}^{\mathrm{live}},\label{eq:netdec}
+\end{equation}
+\rone{with equality iff $\kappa=1$ (or $r_{\mathcal{A}}=0$); $\kappa$ equals coverage $|\mathcal{A}(t)|/N$ when anomalies are spread evenly, so the metric separates detection quality from coverage lost to depletion.} \rev{ We report it at round 200 and, in Section~\ref{sec:lifetimef1}, over the whole lifetime, together with its two components: coverage $|\mathcal{A}(t)|/N$ and live-node F1 (the same pooling over windows of alive nodes only). The synthetic test set has 10{,}000 windows per seed, 900 of them anomalous on average (821--974); the Intel Lab test set has 5{,}000, 461 anomalous on average (424--502).} Efficiency: over-the-air uplink traffic, energy consumed in the first 200 rounds ($E_{200}$), and FND/HND/LND.
+
+\section{Results}\label{sec:results}
+\subsection{Detection, Traffic and Energy}
+Table~\ref{tab:main} gives the main comparison. \rev{With 20 seeds, without personalization, the hierarchical FL schemes reach a per-node F1 of 0.66--0.68, below centralized learning (0.78) and close to purely local models (0.69). FedAvg-flat is worse (0.59) because its participants die quickly and the model degrades after round 120 (Supplementary Fig.~S3). EASFL-M is slightly above FedAvg-LEACH in F1 (0.680 vs.\ 0.660) with a lower FPR (0.051 vs.\ 0.059), while transmitting 15.3\,Mbit instead of 197.4\,Mbit ($13\times$ less) and consuming 15.4\,J instead of 47.8\,J ($3\times$ less) over 200 rounds. After personalization all FL schemes reach 0.82--0.83.}
+
+\begin{table*}[t]
+\caption{Detection and Efficiency After 200 Rounds (Mean $\pm$ Std Over \rev{20} Seeds). G: Global Model; P: Personalized; Net: Network-Level F1 With Dead Nodes Silent}\label{tab:main}
+\centering\revtab\footnotesize
+\begin{tabular}{@{}lcccccccccc@{}}
+\toprule
+Scheme & F1 (G) & AUC (G) & FPR (G) & F1 (P) & FPR (P) & Net F1 & Traffic (Mbit) & $E_{200}$ (J) & Alive @200 & FND\\
+\midrule
+Centralized & \pmv{0.775}{0.023} & 0.940 & 0.023 & \pmv{0.807}{0.018} & 0.015 & \pmv{0.695}{0.024} & 136.9 & 26.3 & 74.8 & 28\\
+Local only & \pmv{0.688}{0.023} & 0.881 & 0.030 & \pmv{0.703}{0.026} & 0.019 & \pmv{0.703}{0.026} & 0 & -- & 100 & --\\
+FedAvg-flat & \pmv{0.591}{0.089} & 0.917 & 0.094 & \pmv{0.815}{0.019} & 0.015 & \pmv{0.120}{0.038} & 122.3 & 49.5 & 8.1 & 18\\
+FedAvg-LEACH & \pmv{0.660}{0.062} & 0.927 & 0.059 & \pmv{0.825}{0.015} & 0.013 & \pmv{0.274}{0.041} & 197.4 & 47.8 & 21.6 & 34\\
+\textbf{EASFL-M} & \pmv{0.680}{0.059} & 0.927 & 0.051 & \pmv{0.825}{0.016} & 0.013 & \pmv{\textbf{0.825}}{0.016} & \textbf{15.3} & \textbf{15.4} & \textbf{100} & \textbf{558}\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+On-node personalization raises per-node F1 to about 0.82 for every federated scheme, above the centralized global model (0.78) and even the centralized model with per-node thresholds (0.81), and cuts the FPR to 0.013. Personalization is therefore what resolves the non-IID gap; it benefits all FL schemes equally, so EASFL's advantage lies elsewhere. We also tested a FedProx proximal term~\cite{li2020fedprox} ($\mu=0.1$), which gave no gain (F1 0.706) and is not used.
+
+The decisive difference appears at the network level. \rev{By round 200 only 8.1 FedAvg-flat nodes and 21.6 FedAvg-LEACH nodes are alive, so most anomalies go unreported and their network-level F1 falls to 0.12 and 0.27. Centralized collection retains 75 nodes (network F1 0.70). EASFL-M keeps all 100 nodes alive and its network-level F1 equals its per-node F1, 0.83.}
+
+
+
+\subsection{Network Lifetime and Ablation}\label{sec:life}
+Fig.~\ref{fig:alive} shows alive nodes over time and Table~\ref{tab:life} the lifetime milestones. \rev{EASFL delays the first node death to round 558, against 34 for FedAvg-LEACH (16$\times$) and 28 for centralized collection, and its HND (660) is 4.5$\times$ that of FedAvg-LEACH (20 seeds; the lifetime curves are identical for EASFL and EASFL-M because aggregation has no radio cost).} Its characteristic ``plateau then cliff'' curve reflects balanced drain: no node dies until residual energies have been evened out.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\columnwidth]{figs/fig_alive.pdf}
+\caption{Alive nodes per round (mean of \rev{20} seeds, 60 raw samples per node-round for centralized collection).}
+\label{fig:alive}
+\end{figure}
+
+\begin{table}[t]
+\caption{Lifetime (Rounds) and Energy in the First 200 Rounds \rev{(Mean of 20 Seeds)}}\label{tab:life}
+\centering\revtab\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Scheme / variant & FND & HND & LND & $E_{200}$ (J)\\
+\midrule
+Centralized (LEACH) & 28 & 320 & 487 & 26.3\\
+Centralized (EA-CH) & 146 & 252 & 462 & 39.3\\
+FedAvg-flat & 18 & 74 & 186 & 49.5\\
+FedAvg-LEACH & 34 & 148 & 235 & 47.8\\
+\textbf{EASFL} & \textbf{558} & 660 & 742 & \textbf{15.4}\\
+\quad w/o participant selection & 317 & 548 & 628 & 19.2\\
+\quad w/o compression & 223 & 252 & 294 & 40.5\\
+\quad w/o energy-aware CH (LEACH) & 160 & \textbf{702} & \textbf{803} & 15.9\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+
+The ablation (Table~\ref{tab:life}; \rev{Supplementary Fig.~S2}) isolates each component. \rev{Compression is the largest contributor: without it, energy use rises 2.6$\times$ and HND falls from 660 to 252. Participant selection adds 76\% to FND. Energy-aware CH selection raises FND 3.5-fold (558 vs.\ 160) but slightly shortens HND and LND relative to LEACH rotation (660 vs.\ 702, 742 vs.\ 803).} This is a genuine trade-off: deterministic selection favours nodes close to the BS and well connected, which equalizes early drain but concentrates the CH burden on a subset late in life. Applications that need full coverage (FND) should prefer the energy-aware score; those that tolerate gradual coverage loss may prefer rotation. The same trade-off appears when the energy-aware score is applied to centralized collection \rev{(FND 28 $\rightarrow$ 146, HND 320 $\rightarrow$ 252).}
+
+\subsection{Robustness to Poisoning}
+Fig.~\ref{fig:pois} plots global-model F1 against the fraction of malicious nodes for the four attacks, and Supplementary Table~S15 details the 20\% case. \rev{Undefended FedAvg collapses under the scaled sign flip (F1 0.17 at 20\%, 20 seeds). With 20\% attackers EASFL-M keeps global F1 between 0.61 and 0.68 across the four attacks, within 0.07 of its clean value (0.68) and higher than every full-precision rule in all four cases. Removing the filtering and quarantine (``EASFL-M w/o robust'') lets the sign-flip attack succeed (0.21), confirming that the defence and not compression or participant selection provides the resilience. The label-flip attack is notable: its updates are neither large nor reversed in direction, yet EASFL-M (0.61) outperforms median (0.52) and trimmed mean (0.55), because repeated flags quarantine persistent offenders. Krum performs poorly throughout (0.36--0.45), even without attackers,} because selecting a single update discards the information carried by heterogeneous nodes.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figs/fig_poisoning.pdf}
+\caption{Global-model F1 versus fraction of malicious nodes for four poisoning attacks (mean of \rev{10} seeds\rev{; EASFL-M added}).}
+\label{fig:pois}
+\end{figure*}
+
+
+
+Two further observations matter for practice. First, personalization is itself a strong mitigation: after local fine-tuning, label-flip and Gaussian attacks barely affect any scheme. It does not, however, rescue the undefended schemes from the sign-flip attack (0.40), so robust aggregation remains necessary. Second, the defence has limits. \rev{At 30\% attackers, beyond the 20\% design point, EASFL-M becomes unstable across seeds (Fig.~\ref{fig:pois}, 10 seeds; sign flip: F1 0.44 $\pm$ 0.21; stealth: 0.49 $\pm$ 0.14; label flip: 0.36 $\pm$ 0.15), whereas the full-precision coordinate-wise median degrades more gracefully (0.53, 0.53 and 0.41).} We therefore claim resilience up to 20\% compromised nodes. \rev{The direction (cosine) test adds nothing measurable beyond the norm test and quarantine: with 20 seeds, removing it changes F1 by at most 0.01 under the four attacks (Supplementary Table~S15), and also under an inner-product-manipulation attack ($-0.5\Delta_i$, small and opposite) and the stealth attack, for which the direction test is designed (10 seeds, 20\% and 30\%; differences $\le0.009$, Wilcoxon $p\ge0.23$). The norm test catches scaled updates, the quarantine catches persistent offenders, and a small opposite update is diluted by the trimmed mean. We keep the test because it costs one dot product per update and all results include it, but we do not claim a benefit from it.}
+
+\subsection{\rev{Packet Loss, Workload Sensitivity and Sampling Rate}}
+\rev{With packet-loss probabilities up to 0.3, EASFL's global F1 stays between 0.69 and 0.72, whereas FedAvg-LEACH falls from 0.69 to 0.65. Across non-IID degree ($\alpha=0.1$--10), fault magnitude ($0.5$--$1.5\times$) and anomaly rate ($0.5$--$2\times$), personalized EASFL matches or exceeds the centralized model except for the smallest faults, where all methods reach F1 $\approx0.54$. Centralized collection outlives EASFL in HND only at very low reporting rates ($\le$10 samples per round), and its FND remains far shorter. Details are in Supplementary Section~S-B.}
+
+\subsection{Validation on the Intel Lab Deployment}\label{sec:intel}
+To test the conclusions on real sensor data, we replace the synthetic generator with the readings of the Intel Berkeley Research Lab deployment~\cite{intellab2004} and the random layout with its real mote coordinates. We use 28 Feb--9 Mar 2004, when 50--52 motes report, drop physically implausible readings, and keep the 50 motes with at least 300 gap-free windows of 10 samples (31\,s sampling). Per mote, 300 windows are spaced evenly over the period; the first 200 in time train and the last 100 test. The traces carry no expert labels, so the four fault types of Section~\ref{sec:model} are injected into the real windows with the same per-node rates and non-IID mixes, at amplitudes scaled by each mote's measured noise per channel. Detection therefore runs against real noise, diurnal cycles and lighting changes. The lab measures about $40.5\times31$\,m and the BS sits 75\,m beyond its edge, as in the synthetic layout; all other parameters are unchanged. Table~\ref{tab:intel} reports \rone{20 seeds}.
+
+\begin{table*}[t]
+\caption{Intel Lab Deployment (50 Motes, Real Readings and Layout, Injected Faults; Mean of \rev{20} Seeds). \rev{Local Only: One-Time Training, No Radio Use}}\label{tab:intel}
+\centering\revtab\footnotesize
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+Scheme & F1 global & F1 personalized & F1 network & Traffic (Mbit) & Energy (J) & Alive @200 & FND & HND\\
+\midrule
+Centralized (LEACH) & $0.566\pm0.031$ & $0.571\pm0.029$ & $0.507\pm0.034$ & 70.7 & 8.1 & 40.9 & 43 & 515\\
+Local only & $0.407\pm0.045$ & $0.391\pm0.045$ & $0.391\pm0.045$ & 0 & 0.6 & 50.0 & $>$4000 & $>$4000\\
+FedAvg-flat & $0.569\pm0.028$ & $0.566\pm0.033$ & $0.285\pm0.083$ & 109.0 & 23.1 & 16.1 & 79 & 168\\
+FedAvg-LEACH & $0.571\pm0.031$ & $0.571\pm0.031$ & $0.340\pm0.057$ & 113.4 & 20.9 & 24.2 & 38 & 194\\
+EASFL (dense filter) & $0.532\pm0.030$ & $0.535\pm0.032$ & $0.535\pm0.032$ & \textbf{7.1} & \textbf{6.4} & \textbf{50.0} & \textbf{609} & \textbf{800}\\
+\textbf{EASFL-M} (mask-aware) & $\mathbf{0.570}\pm\mathbf{0.032}$ & $\mathbf{0.567}\pm\mathbf{0.033}$ & $\mathbf{0.567}\pm\mathbf{0.033}$ & 7.2 & \textbf{6.4} & \textbf{50.0} & \textbf{609} & \textbf{800}\\
+\quad w/o compression & $0.572\pm0.029$ & $0.569\pm0.034$ & $0.568\pm0.035$ & 71.8 & 16.8 & 49.4 & 230 & 312\\
+\quad w/o robust filtering & $0.569\pm0.035$ & $0.562\pm0.033$ & $0.562\pm0.033$ & 7.2 & 6.4 & 50.0 & 609 & 800\\
+\quad w/o participant selection & $0.583\pm0.030$ & $0.570\pm0.034$ & $0.570\pm0.034$ & 11.6 & 8.3 & 50.0 & 345 & 628\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The energy and lifetime results carry over. \rev{With 20 seeds, EASFL-M transmits $16\times$ less traffic and uses $3.2\times$ less energy than FedAvg-LEACH over 200 rounds, keeps all 50 motes alive, and delays the first node death from round 38 to 609 and the half-network death from 194 to 800. Its network-level F1 (0.57) is the highest of all schemes, against 0.34 for FedAvg-LEACH and 0.51 for centralized collection, which has lost 9 motes by round 200. Local-only models never transmit and so never die from radio use, but detect poorly on real data (0.39).}
+
+Two results differ from the synthetic study. \rev{First, EASFL with the dense filter has a per-node F1 0.04 below FedAvg-LEACH (0.532 vs.\ 0.571, 20 seeds). The ablation locates the cause: removing either compression or the dense filter restores it.} On heterogeneous real nodes, honest updates with different top-$k$ supports fail the dense direction test, 4.0--8.1 honest nodes (mean over rounds, per seed) are in quarantine, and the coordinate-wise trimmed mean shrinks sparse coordinates. \rev{EASFL-M removes this loss (Section~\ref{sec:mask}): 0.570 per-node and 0.567 network-level F1, equal to FedAvg-LEACH, with no honest node quarantined. Second, on-node personalization gives little on real data (no gain for any scheme),} unlike the 0.11 gain on the synthetic workload, so that gain should be read as workload-dependent.
+
+\rev{Under 20\% malicious motes, undefended FedAvg-LEACH collapses under the scaled sign flip (F1 0.13). EASFL with the dense filter prevents the collapse (0.43--0.51) but stays 0.02--0.04 below full-precision median and trimmed mean; the mask-aware variant closes this gap (Section~\ref{sec:mask}).}
+
+\subsection{Mask-Aware Robust Aggregation}\label{sec:mask}
+\rone{Supplementary Table~S8 compares the two EASFL variants with full-precision median and trimmed mean at 20\% attackers (5 seeds; traffic and energy are identical for the two variants). On Intel Lab, EASFL-M raises clean per-node F1 from 0.519 to 0.561 and network-level F1 from 0.530 to 0.567, improves on the dense filter by 0.04--0.07 under sign flip, label flip and Gaussian noise, and matches or exceeds the full-precision rules in three of four attacks at $16\times$ less traffic. Section~\ref{sec:matched} repeats the comparison with matched baselines and 20 seeds.}
+
+\subsection{Comparison With Matched Baselines}\label{sec:matched}
+\rev{Table~\ref{tab:intel} and Supplementary Table~S8 compare EASFL with full-precision FedAvg, so part of each difference comes from compression and participation. To isolate the aggregation rule, we give every baseline EASFL's own top-10\% 8-bit compression with error feedback, energy-aware participant selection ($\rho=0.5$), energy-aware CH selection, 8-bit CH-to-BS and 16-bit broadcast. \rone{These matched baselines are themselves hierarchical, communication-efficient and energy-managed FL schemes. }Only the aggregation differs: mean (FedAvg), coordinate median, trimmed mean (0.2), Krum, a support-aware median without filter or quarantine, EASFL with the dense filter, and EASFL-M. Traffic and energy are then the same for all rules (15.3\,Mbit and 15.4\,J over 200 rounds on the synthetic workload; 7.2\,Mbit and 6.4\,J on Intel Lab). Table~\ref{tab:matched} reports 20 seeds. \rone{In this revision both halves were re-run with the released code; 17 of 70 entries changed, the means by at most 0.004, and no conclusion changed.} Differences are tested on paired seeds with the Wilcoxon signed-rank test\rone{~\cite{wilcoxon1945}} and Holm correction\rone{~\cite{holm1979}} over the six comparisons in each setting; we also give 95\% bootstrap confidence intervals\rone{~\cite{efron1993}} of the paired difference.
+
+Without attack, EASFL-M is statistically equal to matched FedAvg and to the support-aware median on both data sets (differences 0.000--0.007). Coordinate median and Krum lose 0.12--0.29, because on sparse updates they count the zeros left by sparsification as votes. On Intel Lab the mask-aware rule improves on the dense filter by 0.038 (95\% CI [0.027, 0.048], $p<0.001$), confirming that the dense filter misreads honest heterogeneous updates. Under 20\% sign-flip attackers, EASFL-M is better than every matched baseline on both data sets: by 0.06--0.43 on the synthetic workload (Holm $p\le\rone{0.05}$) and by 0.15--0.35 on Intel Lab (Holm $p\le\rone{0.004}$). \rone{Under label flip it is better than every matched baseline on the synthetic workload (Holm $p\le0.01$); on Intel Lab it is better than mean and coordinate median, and statistically equal to trimmed mean, Krum and the support-aware median.} Under stealth and Gaussian attacks it equals the best matched baseline. With 30\% attackers (synthetic, 5 seeds) no rule is reliable; EASFL-M scores 0.45--0.69 with standard deviations up to 0.25, so we claim robustness only up to 20\%. The energy and lifetime gains of EASFL therefore come from compression, participation and CH selection, which a FedAvg baseline with the same settings shares; the aggregation rule contributes robustness under attack and on heterogeneous real data, not accuracy without attack. The 20-seed means are lower than the 5-seed values of Supplementary Table~S8 in some attack settings (e.g. synthetic sign flip $0.64\pm0.12$), which reflects seed-to-seed variability of the attacker set.}
+
+\begin{table*}[t]
+\caption{\rev{Global F1 With Matched Baselines: Same Compression, Participation and CH Policy for All Rules, 20\% Malicious Nodes in Attack Columns (Mean $\pm$ Std Over 20 Seeds)}}\label{tab:matched}
+\centering\scriptsize\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}lccccc|ccccc@{}}
+\toprule
+ & \multicolumn{5}{c|}{Synthetic (100 nodes)} & \multicolumn{5}{c}{Intel Lab (50 motes)}\\
+Aggregation & Clean & Sign flip & Stealth & Label flip & Gauss & Clean & Sign flip & Stealth & Label flip & Gauss\\
+\midrule
+Mean (FedAvg) & \pms{0.674}{0.041} & \rone{\pms{0.206}{0.086}} & \pms{0.647}{0.068} & \rone{\pms{0.403}{0.054}} & \pms{0.676}{0.046} & \pms{0.569}{0.035} & \rone{\pms{0.140}{0.059}} & \pms{0.457}{0.072} & \pms{0.379}{0.102} & \pms{0.550}{0.036}\\
+Coord.\ median & \pms{0.564}{0.060} & \pms{0.532}{0.069} & \pms{0.535}{0.064} & \pms{0.534}{0.068} & \pms{0.545}{0.067} & \pms{0.283}{0.097} & \pms{0.201}{0.113} & \pms{0.196}{0.104} & \pms{0.332}{0.069} & \pms{0.160}{0.094}\\
+Trimmed mean & \pms{0.669}{0.069} & \rone{\pms{0.578}{0.126}} & \rone{\pms{0.646}{0.065}} & \pms{0.540}{0.101} & \pms{0.666}{0.062} & \pms{0.539}{0.029} & \rone{\pms{0.244}{0.128}} & \pms{0.462}{0.055} & \pms{0.438}{0.085} & \pms{0.519}{0.029}\\
+Krum & \pms{0.514}{0.106} & \pms{0.489}{0.122} & \pms{0.449}{0.111} & \pms{0.466}{0.122} & \pms{0.519}{0.115} & \pms{0.305}{0.087} & \pms{0.338}{0.096} & \pms{0.289}{0.104} & \pms{0.380}{0.085} & \pms{0.312}{0.102}\\
+Support-aware median & \rone{\pms{0.677}{0.063}} & \rone{\pms{0.572}{0.121}} & \pms{0.664}{0.066} & \rone{\pms{0.536}{0.095}} & \pms{0.685}{0.060} & \pms{0.570}{0.031} & \rone{\pms{0.270}{0.093}} & \pms{0.467}{0.049} & \pms{0.435}{0.088} & \pms{0.548}{0.031}\\
+EASFL, dense filter & \rone{\pms{0.671}{0.058}} & \rone{\pms{0.610}{0.133}} & \rone{\pms{0.647}{0.085}} & \pms{0.606}{0.131} & \pms{0.657}{0.077} & \pms{0.532}{0.030} & \pms{0.422}{0.173} & \pms{0.470}{0.069} & \pms{0.483}{0.086} & \pms{0.513}{0.044}\\
+\textbf{EASFL-M} & \pms{0.680}{0.059} & \rone{\pms{\textbf{0.637}}{0.116}} & \rone{\pms{0.661}{0.062}} & \rone{\pms{\textbf{0.607}}{0.112}} & \pms{0.679}{0.053} & \pms{0.570}{0.032} & \rone{\pms{\textbf{0.484}}{0.158}} & \pms{0.467}{0.057} & \pms{0.463}{0.152} & \pms{0.551}{0.032}\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{\rev{Energy Breakdown, Unseen Faults, Detector Choice and Sensitivity}}\label{sec:extra}
+\rev{The broadcast of the 16-bit model is EASFL's largest energy item (44\%), followed by training (20\%), CH-to-BS uplink (16\%) and re-clustering control (14\%); member uploads are only 3\%, and the member audit adds 4.7\%. With one fault family withheld from training, recall on that family falls (for example from 0.89 to 0.51 for drift), so the detector should be retrained when a new fault type appears; centralized learning shows the same pattern. The 417-parameter MLP outperformed an isolation forest, a GRU and two 1D-CNNs, and larger models multiply radio energy. EASFL keeps the longest FND across node count, field size, BS position, CH fraction and radio and training energy. Details are in Supplementary Section~S-E and Tables~S1--S5.}
+
+\subsection{\rev{Detection of Physically Recorded Anomalies}}\label{sec:real}
+\rev{The Intel Lab validation uses injected faults. To test the detector on anomalies that were physically produced and labelled by others, we used the Labelled Wireless Sensor Network Data Repository~\cite{suthaharan2010}: two deployments of four TelosB motes each (single-hop and multi-hop) that recorded temperature and humidity every 5\,s for 6\,h, during which the dataset's authors released steam from hot water near some motes and labelled every affected reading. The data contain four such events on four motes. Each mote is one FL client and readings are grouped into windows of 10 samples (50\,s); light and voltage are not recorded, so those channels are held constant and their features carry no information. Every detector is trained only on the first 60\% of each mote's windows, with all windows near a real event removed and synthetic faults injected exactly as in Section~\ref{sec:intel} (restricted to the two measured channels). The real events are never seen in training. The test set holds all 33 real-event windows and the 1{,}510 normal windows of the last 40\% of each trace. All FL schemes run 200 rounds with EASFL's settings (10 seeds; per-node thresholds).
+
+Supplementary Table~S13 shows the result. EASFL-M detected all four events in every seed, at 1.7 false alarms per hour of normal operation, at least as well as matched FedAvg (3.7 of 4 events on average) and better than full-precision FedAvg-LEACH and centralized training. At the level of single windows, however, every supervised detector flags only part of each event (window recall 0.24--0.48, F1 0.21--0.37): the steam events raise temperature and humidity together over several minutes, whereas the injected training faults mostly affect one channel. An unsupervised isolation forest fitted on each mote's own normal windows flags every event window (recall 1.00) at a higher false-alarm rate (3.0 per hour). Two conclusions follow. First, training on injected faults transfers to real events at the event level but only partly at the window level, consistent with the unseen-fault test of Section~\ref{sec:extra}. Second, an on-node unsupervised score is a useful complement to the federated detector for large, multi-channel events. With four events on eight motes this is a check on real anomalies, not a benchmark; a larger labelled deployment remains desirable.}
+
+
+
+\subsection{\rev{Measurement on IEEE 802.15.4 Hardware}}\label{sec:testbed}
+\rev{To check that the first-order radio model does not decide the ranking, we replayed federated rounds on 20 FIT IoT-LAB M3 nodes at the Grenoble site~\cite{adjih2015} (ARM Cortex-M3, AT86RF231 IEEE 802.15.4 radio, CSMA/CA with acknowledgements and up to three retransmissions) while the testbed recorded each node's power. One node acted as BS, one as CH and 18 as members of one cluster. Each round consisted of a CH advertisement, a join from every member, the member uploads, the CH-to-BS upload and the model broadcast, with payloads equal to the bit counts of Table~\ref{tab:params} sent as frames of up to 100 bytes (EASFL: 50\% of members send 94\,B, one frame; FedAvg-LEACH: all members send 1{,}668\,B, 17 frames; centralized: all members send 480\,B of raw samples, 5 frames). Members transmitted at the same time, so contention and retransmissions occurred as in the field; each scheme ran 100 rounds (experiment 459032).
+
+Supplementary Table~S14 reports the energy per round with the radio switched on only while a node sends or receives: the measured energy above the listening level plus the node's measured listening power (0.122\,W for the whole board) times the time its radio was busy. Measured on hardware, FedAvg-LEACH consumes $6.0\times$ and centralized collection $2.2\times$ the energy of EASFL per round, larger gaps than the first-order model predicts ($3.1\times$ and $1.7\times$). Contention explains the difference. Large uploads keep the channel busy, so FedAvg members delivered only 18\% of their frames to the CH after retries, against 38\% for EASFL, and a 17-frame FedAvg update is far less likely than a one-frame EASFL update to arrive complete. Re-running the lifetime simulation with the measured radio time per frame (30\,ms) and AT86RF231 currents keeps EASFL first in FND and HND (18 and 33 rounds against at most 7 and 29 for the other schemes). The measurement covers one cluster at one site.}
+
+
+
+\subsection{\rev{Coordinate-Targeting Collusion and Compromised Cluster Heads}}\label{sec:insider}
+\rev{Supplementary Table~S16 evaluates the two insider threats over 10 seeds. Every rule uses the same compression and participation as in Section~\ref{sec:matched}.
+
+\textit{Coordinate-targeting collusion.} Attackers send only a shared set of 42 coordinates with shared signs, scaled to 2.5 times the norm of their own honest update so that they pass the norm test. This attack lowers EASFL-M from 0.667 (clean, same seeds) to 0.488 at 20\% on the synthetic workload, as the editor anticipated. The support-collusion test restores 0.590 at 20\% and 0.575 at 30\%, significantly above every other rule (paired Wilcoxon, Holm $p\le0.012$ at 20\% and 30\%; on Intel Lab 0.536 against at most 0.458, Holm $p=0.0098$). Its clean cost is nil (0.667 and 0.574). An adaptive colluder that mixes a random half of the shared set with its own top coordinates keeps its support similarity at honest levels and evades the test. Its push is diluted, so EASFL-M still scores 0.596 at 20\% on the synthetic workload, but here the dense filter (0.649) and matched trimmed mean (0.624) do better; on Intel Lab all rules lie within 0.03 of each other. We report this as a limitation.
+
+\textit{Compromised cluster heads.} Without a defence, compromised CHs are decisive: at 20\% malicious nodes EASFL-M falls to 0.401 when CHs flip their aggregates, and to 0.09 on the synthetic workload and 0.15 on Intel Lab when they also report a full battery, because the energy-aware score then elects them in most rounds (80\% of CH slots). Matched FedAvg collapses in the same way. The energy bound alone does not help, because an adaptive liar reports exactly the bound, and BS screening alone does not help when a malicious CH sits in every cluster round. The member audit restores 0.683 (synthetic) and 0.570 (Intel Lab) under the strongest attack, close to the clean values (0.667 and 0.574), at an energy cost of 4.7\% and 1.5\% over 200 rounds and an FND of 525 instead of 546. With all checks together the result holds up to 30\% malicious nodes (0.671). The cooldown alone recovers much of the loss on the synthetic workload but not on Intel Lab, and it shortens FND from 546 to 324 because it forces weaker nodes into the CH role, so we recommend the audit and the energy bound, with the cooldown as an option.}
+
+
+
+\subsection{\rone{False Quarantine Under Non-IID Data and Collusion}}\label{sec:falseq}
+\rone{Supplementary Table~S11 counts node-rounds in quarantine (synthetic, 20 seeds). Honest nodes spend 1.05\%, 0.46\% and 0.51\% of theirs there under EASFL-M at $\alpha=0.1$, 0.5 and 10, against 17.77--18.13\% under the dense filter (Proposition~\ref{prop:dense}), so strongly non-IID nodes are not excluded. Under 20\% sign flip, attackers spend 53.9\% and honest nodes 3.47\% (dense: 68.1\% and 18.61\%). Attackers cannot raise others' suspicion scores directly, only shift the reference; support-sharing colluders do so, raising honest quarantine to 2.79\% (themselves 11.3\%), and the support test brings this to 1.19\% (41.8\%). False battery reports and flipped aggregates are treated in Section~\ref{sec:insider}.}
+
+\begin{table}[t]
+\caption{\rone{Component Ablation (Synthetic, 20 Seeds): Global F1 Clean and Under 20\% Scaled Sign Flip, Network-Level F1, Energy and First Node Death}}\label{tab:ablation}
+\centering\scriptsize\setlength{\tabcolsep}{2.4pt}\ronetab
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Variant & F1 clean & F1 sign flip & Net F1 & $E_{200}$ (J) & FND\\
+\midrule
+\textbf{EASFL-M (full)} & 0.680 & 0.637 & 0.825 & 15.4 & 558\\
+w/o participant selection & 0.682 & 0.659 & 0.831 & 19.2 & 317\\
+w/o compression & 0.671 & 0.609 & 0.798 & 39.3 & 223\\
+w/o energy-aware CH (LEACH) & 0.685 & 0.681 & 0.825 & 15.8 & 160\\
+w/o robust filter and quarantine & 0.674 & 0.206 & 0.828 & 15.4 & 558\\
+dense instead of mask-aware filter & 0.671 & 0.610 & 0.818 & 15.4 & 558\\
+w/o personalization & 0.680 & 0.637 & 0.680 & 15.4 & 558\\
+\bottomrule
+\end{tabular}
+
+\vspace{1mm}\parbox{\columnwidth}{\scriptsize Net F1: personalized, at round 200, clean. FND from Table~\ref{tab:life} (lifetime runs). w/o personalization: global model with threshold 0.5.}
+\end{table}
+
+\subsection{\rone{Component Ablation}}\label{sec:ablation}
+\rone{Table~\ref{tab:ablation} removes one component at a time (paired Wilcoxon tests~\cite{wilcoxon1945} against the full model). No removal changes clean global F1 significantly ($p\ge0.37$); the components buy different things. Compression and participant selection set the energy budget ($E_{200}$ 39.3 and 19.2\,J instead of 15.4; FND 223 and 317 instead of 558), and without compression network-level F1 drops ($-$0.027, $p<0.001$). Energy-aware heads set the FND margin (160 under LEACH) but not robustness: under sign flip rotation gives slightly higher network-level F1 ($+$0.034, $p=0.012$). Filtering with quarantine gives resilience (sign-flip F1 0.64 vs.\ 0.21); the mask-aware rule beats the dense one in network-level F1 ($-$0.007, $p<0.001$ clean; $-$0.017, $p=0.015$ under attack); personalization lifts network-level F1 from 0.68 to 0.83.}
+
+\subsection{Detection Over the Whole Network Lifetime}\label{sec:lifetimef1}
+\rev{When learning continues until the network is dead, the live-node F1 of EASFL-M stays between 0.827 and 0.838 from round 200 to 800, so network-level F1 falls only with coverage (Supplementary Table~S7 and Section~S-E).}
+
+\section{Discussion and Limitations}
+\textit{Synthetic and real data.} The energy, lifetime and network-level gains hold on the synthetic workload and on the Intel Lab readings and layout (Section~\ref{sec:intel}). \rev{Because the Intel Lab faults are injected, that experiment is a semi-synthetic validation; on physically recorded, labelled steam events (Section~\ref{sec:real}) EASFL-M detected every event but flagged only part of each event window by window, and an unsupervised on-node score complemented it. Personalization gives little on real data, and full-precision trimmed mean still handles the stealth attack slightly better.}
+
+\textit{Simulator scope.} The round-based simulator abstracts MAC contention, retransmissions, idle listening and sleep scheduling. \rev{The hardware measurement of Section~\ref{sec:testbed} shows that these effects change absolute lifetimes but not the ranking, and that contention widens the gap in favour of EASFL.} Training energy uses a fixed per-sample cost; on microcontrollers without floating-point units this cost can be higher, which would favour EASFL's participant selection further.
+
+
+
+\rev{\textit{Choosing the CH policy as the network ages.}} \rone{Score-based selection equalizes residual energy, so nodes die late but close together; LEACH rotation lets weak nodes die early and the last ones last longer. Keep the score when full coverage matters, and switch to rotation at about 25\% mean residual energy when total service matters (Supplementary Section~S-C).}
+
+
+
+
+\textit{Threat model.} \rev{Compromised CHs and coordinate-targeting collusion are handled by the member audit and the support-collusion test (Section~\ref{sec:insider}). The audit assumes that a CH cannot predict which member will be audited; an adaptive colluder that randomizes its support evades the support test, and other attacks crafted against the specific defence~\cite{fang2020} and backdoors~\cite{bagdasaryan2020} remain open. Without these checks we claim robustness only up to 20\% malicious nodes.} \rone{Because the direction test adds no measurable robustness beyond the norm test and quarantine (Section~VI-C; $\le0.01$ F1, $p\ge0.23$), implementations on ultra-constrained microcontrollers may omit it and save one $K$-term dot product per received update at the CH without loss of robustness.} EASFL provides integrity protection, not confidentiality; it can be combined with secure aggregation~\cite{bonawitz2017} at the cost of extra communication.
+
+\section{Conclusion}
+EASFL shows that federated anomaly detection can extend, rather than shorten, the life of a WSN when every protocol component is designed around radio energy. Compressed, selectively scheduled updates cut traffic by $13\times$ and energy by $3\times$ relative to hierarchical FedAvg and postpone the first node death by more than an order of magnitude, \rev{and on 20 IEEE 802.15.4 nodes of the FIT IoT-LAB testbed hierarchical FedAvg used $6.0\times$ the energy of EASFL per round.} At the network level, where dead nodes cannot report anomalies, EASFL detects anomalies with F1 \rev{0.83} at round 200 against \rev{0.27} for hierarchical FedAvg, and on the Intel Lab deployment it raises network-level F1 from \rev{0.34} to 0.57. \rev{Against baselines with the same compression and participation, mask-aware aggregation adds no accuracy without attack but is significantly more robust to sign-flip poisoning, and a member audit and a support-collusion test extend this protection to compromised cluster heads and colluding attackers at 2--5\% extra energy. Future work will harden the defence against stealthy norm-preserving and adaptive attacks beyond 20\% malicious nodes, reduce the cost of the model broadcast, and drive participation by harvested energy.}
+
+\section*{Acknowledgment}
+\rev{The hardware measurements were carried out on the FIT IoT-LAB testbed~\cite{adjih2015}. }The authors used Claude (Anthropic) to assist with the literature search and verification of reference metadata, with drafting and editing the text of the abstract, Related Work, the Intel Lab validation and the mask-aware aggregation (Sections~\ref{sec:intel} and~\ref{sec:mask}), and with writing the simulation code for those experiments\rev{, and, in this revision, with the matched-baseline and lifetime experiments (Sections~\ref{sec:matched} and~\ref{sec:lifetimef1}), their statistical analysis and the revised text, and with the testbed firmware and analysis scripts}. \rone{In the second revision it assisted with the formal analysis of Section~IV, the compression, quarantine and ablation experiments, and the revised text. }The authors reviewed and verified all AI-assisted content, reran all reported experiments, and take full responsibility for the article.
+
+\section*{Code Availability}
+The simulator, experiment scripts, random seeds and raw results are publicly available at \url{https://github.com/vadlashiva/EASFL}.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs_r1}
+
+\end{document}
