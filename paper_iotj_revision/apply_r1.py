@@ -332,6 +332,7 @@ Table~S13 (steam events, Section VI-I), Table~S14 (FIT IoT-LAB energy, Section V
 SUPP = fill(SUPP).replace('\\ronetab', '').replace('\\rone{', '{').replace('\\revtab', '')
 open('supp_r1.tex', 'w').write(SUPP)
 sup = open('supplementary.tex').read()
+sup = sup.replace('(branch \\texttt{iotj-revision})', '(branch \\texttt{iotj-r1})')
 sup = sup.replace('\\input{supp_moved.tex}', '\\input{supp_moved.tex}\n\\input{supp_r1.tex}')
 sup = sup.replace('\\usepackage{booktabs,amsmath,graphicx,xcolor}', '\\usepackage{booktabs,amsmath,amssymb,graphicx,xcolor,multirow,tikz}\n\\usetikzlibrary{positioning,arrows.meta,fit}\n\\newcommand{\\pms}[2]{#1{\\tiny$\\pm$#2}}')
 open('supplementary_r1.tex', 'w').write(sup)
